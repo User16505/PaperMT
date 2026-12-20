@@ -1,25 +1,34 @@
 <p align="center"><img src="webui/static/mark.svg" width="70" alt="PaperMT"></p>
 
-# PaperMT · 本地论文翻译工作台
+<h1 align="center">PaperMT</h1>
 
-将英文论文 PDF 或图片识别并翻译成简体中文。支持双栏阅读顺序、公式与表格识别、跨页拼接、原译文对照、分组管理，以及 PDF、Word、Markdown 和 HTML 导出。识别结果和译文分别保存，改提示词后可直接重译。
+**2GB 显存亮机卡与无独显轻薄本也能跑的全离线论文翻译平台**
+
+首次安装需联网下载模型和运行库。装好后，断网也能识别、翻译和导出论文，原文和译文都留在本机。
+
+- **2GB 显存亮机卡**　[下载 Hybrid 版](https://github.com/User16505/PaperMT/releases/download/v1.0.0/PaperMT-Hybrid-Windows-x64.exe) · CPU 负责版面分析和识别，支持 Vulkan 的显卡负责翻译。
+- **无独显轻薄本**　[下载 CPU 版](https://github.com/User16505/PaperMT/releases/download/v1.0.0/PaperMT-CPU-Windows-x64.exe) · 识别和翻译都用 CPU，建议配备 16 GB 内存。
+
+实测使用同一页示例论文，Core i7-12700 纯 CPU 和搭配 GeForce GT 1030 2GB 的 Hybrid 模式均完成了整页识别与翻译。轻薄本的实际速度取决于处理器、内存和散热。
+
+PaperMT 将英文论文 PDF 或图片翻译成简体中文，支持双栏排版、公式与表格识别、跨页拼接和原译文对照。修改提示词后可复用识别结果，译文可导出为 PDF、Word、Markdown 或 HTML。
 
 **[下载 Windows x64 安装包](https://github.com/User16505/PaperMT/releases/latest)**　·　[详细使用说明](webui/使用说明.md)　·　[模型与依赖](THIRD_PARTY.md)　·　[校验值](SHA256SUMS.txt)
 
 ## 选哪个版本
 
-只下载一个安装包。按下表选择，四版的翻译模型和功能相同。显存数字是选型建议，实际占用取决于页面尺寸、并发量、驱动和其他程序。
+四个版本使用相同的翻译模型，功能一致。只需下载一个安装包。显存数字是选型建议，实际占用取决于页面尺寸、并发量、驱动和其他程序。
 
 | 安装程序 | 适合的电脑 | 版面分析 | 文字、公式和表格识别 | 翻译 |
 | --- | --- | --- | --- | --- |
-| [CPU](https://github.com/User16505/PaperMT/releases/download/v1.0.0/PaperMT-CPU-Windows-x64.exe) | 无独显、显卡驱动受限，或希望完全使用 CPU | CPU | CPU | CPU |
-| [Hybrid](https://github.com/User16505/PaperMT/releases/download/v1.0.0/PaperMT-Hybrid-Windows-x64.exe) | **小显存优先选这个**。显卡支持 Vulkan，例如 2 GB 的 GT 1030 | CPU | CPU | Vulkan |
+| [CPU](https://github.com/User16505/PaperMT/releases/download/v1.0.0/PaperMT-CPU-Windows-x64.exe) | 无独显轻薄本、办公电脑或显卡驱动受限的设备 | CPU | CPU | CPU |
+| [Hybrid](https://github.com/User16505/PaperMT/releases/download/v1.0.0/PaperMT-Hybrid-Windows-x64.exe) | 支持 Vulkan 的小显存显卡，例如 GT 1030 2GB | CPU | CPU | Vulkan |
 | [Vulkan](https://github.com/User16505/PaperMT/releases/download/v1.0.0/PaperMT-Vulkan-Windows-x64.exe) | 驱动支持 Vulkan 的 AMD、Intel 或 NVIDIA 显卡，建议独立显存 8 GB 起 | CPU | Vulkan | Vulkan |
 | [CUDA](https://github.com/User16505/PaperMT/releases/download/v1.0.0/PaperMT-CUDA-Windows-x64.exe) | 适配 CUDA 12.9 的 NVIDIA 显卡和驱动，建议独立显存 12 GB 起 | Paddle GPU | CUDA | CUDA |
 
-- **没有把握时**，无显卡选 CPU，小显存选 Hybrid。Vulkan 和 CUDA 需要同时容纳识别与翻译模型。遇到显存不足可换用 Hybrid 或 CPU。
+- Vulkan 和 CUDA 需要同时容纳识别与翻译模型。遇到显存不足可换用 Hybrid 或 CPU。
 - **设备范围** 表中表示主要推理任务在哪个设备上运行。Vulkan 版保留 CPU 版面分析。CUDA 版还会尝试使用 GPU 做跨页后处理，部分算子可能回退到 CPU。所有版本的 PDF 渲染、文件读写、排版和导出都需要 CPU。
-- **验证范围** CPU 和 Hybrid 已用随包示例 PDF 完成整页识别、翻译测试。Vulkan 和 CUDA 版已核对推理程序及设备枚举，尚未在大显存显卡上完成整页测试，建议先用示例试跑。不同品牌及驱动的组合仍需实机验证。
+- **验证范围** Vulkan 版已验证安装流程和显卡枚举。CUDA 版已验证解包、依赖解析和显卡枚举。两版均未在大显存显卡上完成整页测试，建议先用示例试跑。
 
 ## 安装与启动
 
