@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>PaperMT</title>
+  <defs>
+    <linearGradient id="bg" x1=".15" y1="0" x2=".9" y2="1">
+      <stop stop-color="#4576ff"/>
+      <stop offset=".65" stop-color="#254fd9"/>
+      <stop offset="1" stop-color="#203fc2"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#bg)"/>
+  <path fill="#fff" fill-rule="evenodd" d="M13 53V15Q13 11 17 11H37L50 24Q50 38 35 38H24V53Z M24 19.5V29.5H33Q39 29.5 39 24.5T33 19.5Z"/>
+  <path fill="#75caff" d="M37 11V20Q37 24 41 24H50Z"/>
+  <path d="M32 48H50 M44.5 42.5L50 48L44.5 53.5" fill="none" stroke="#8bfff3" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

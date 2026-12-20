@@ -1,0 +1,19 @@
+Local browser dependencies
+
+All files in this directory are copied from the official npm registry releases.
+No external scripts, web fonts or CDNs are needed by the viewer or HTML export.
+
+markdown-it.min.js
+  markdown-it 15.0.3, dist/browser/markdown-it.umd.min.js
+  https://registry.npmjs.org/markdown-it/-/markdown-it-15.0.3.tgz
+  MIT, see markdown-it-LICENSE.txt and markdown-it-dependencies.txt
+
+purify.min.js
+  DOMPurify 3.5.1, dist/purify.min.js
+  https://registry.npmjs.org/dompurify/-/dompurify-3.5.1.tgz
+  Apache-2.0 OR MPL-2.0, see dompurify-LICENSE.txt and dompurify-LICENSE-MPL.txt
+
+tex-svg.js
+  MathJax 3.2.2, es5/tex-svg-full.js
+  https://registry.npmjs.org/mathjax/-/mathjax-3.2.2.tgz
+  Apache-2.0, see mathjax-LICENSE.txt
