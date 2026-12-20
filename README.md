@@ -15,7 +15,7 @@ PaperMT 基于 [PaddleOCR-VL 1.8](https://huggingface.co/PaddlePaddle/PaddleOCR-
 
 导入 PDF 或图片后，可按双栏阅读顺序识别、拼接跨页段落并对照查看原文和译文。修改提示词后可复用识别结果，译文可导出为 PDF、Word、Markdown 或 HTML。
 
-**[下载 Windows x64 安装包](https://github.com/User16505/PaperMT/releases/latest)**　·　[详细使用说明](webui/使用说明.md)　·　[模型与依赖](THIRD_PARTY.md)　·　[校验值](SHA256SUMS.txt)
+**[下载 Windows x64 安装包](https://github.com/User16505/PaperMT/releases/latest)**　·　[反馈 Bug](https://github.com/User16505/PaperMT/issues/new?template=bug_report.yml)　·　[详细使用说明](webui/使用说明.md)　·　[模型与依赖](THIRD_PARTY.md)　·　[校验值](SHA256SUMS.txt)
 
 ## 选哪个版本
 
@@ -46,7 +46,11 @@ PaperMT 基于 [PaddleOCR-VL 1.8](https://huggingface.co/PaddlePaddle/PaddleOCR-
 - **仅用已有原文重新翻译** 可重用 OCR 结果。请注意重新翻译会替换相应页面的手动修改。
 - 关闭浏览器后后台服务继续运行。若要切换版本，先从 **设置 → 运行状态 → 退出本地服务** 停止当前实例。一次只运行一个版本，工作台和翻译引擎分别占用本机 8918 和 8119 端口。
 - 四版默认安装到当前用户 LocalAppData 目录下的 PaperMT 子目录，文档、设置及历史分别保存在各自的 **webui/data**，未加密。换版或卸载前请退出服务并备份此目录。不要直接把旧版引擎路径覆盖到新版本。安装程序不会迁移旧工作台的数据。
-- 故障排查可查看安装目录的 **install.log** 和 **webui/data/logs**。使用前请核对重要数字、公式及专业术语。
+- 使用前请核对重要数字、公式及专业术语。
+
+## 问题反馈
+
+遇到问题时，可以先[查看已有反馈](https://github.com/User16505/PaperMT/issues)，也可以直接[提交 Bug 反馈](https://github.com/User16505/PaperMT/issues/new?template=bug_report.yml)。安装日志在安装目录的 `install.log`，运行日志在 `webui/data/logs`。反馈内容公开可见，请只粘贴相关报错，先删去个人信息、论文内容和密钥。
 
 ## 下载安装包
 
