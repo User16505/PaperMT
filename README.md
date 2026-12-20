@@ -4,6 +4,8 @@
 
 **2GB 显存亮机卡与无独显轻薄本也能跑的全离线论文翻译平台**
 
+PaperMT 基于 [PaddleOCR-VL 1.8](https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.8-GGUF) 和 [Hy-MT3 1.8B](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF) 构建。前者识别论文中的正文、公式和表格，后者将英文译为简体中文。
+
 首次安装需联网下载模型和运行库。装好后，断网也能识别、翻译和导出论文，原文和译文都留在本机。
 
 - **2GB 显存亮机卡**　[下载 Hybrid 版](https://github.com/User16505/PaperMT/releases/download/v1.0.0/PaperMT-Hybrid-Windows-x64.exe) · CPU 负责版面分析和识别，支持 Vulkan 的显卡负责翻译。
@@ -11,7 +13,7 @@
 
 实测使用同一页示例论文，Core i7-12700 纯 CPU 和搭配 GeForce GT 1030 2GB 的 Hybrid 模式均完成了整页识别与翻译。轻薄本的实际速度取决于处理器、内存和散热。
 
-PaperMT 将英文论文 PDF 或图片翻译成简体中文，支持双栏排版、公式与表格识别、跨页拼接和原译文对照。修改提示词后可复用识别结果，译文可导出为 PDF、Word、Markdown 或 HTML。
+导入 PDF 或图片后，可按双栏阅读顺序识别、拼接跨页段落并对照查看原文和译文。修改提示词后可复用识别结果，译文可导出为 PDF、Word、Markdown 或 HTML。
 
 **[下载 Windows x64 安装包](https://github.com/User16505/PaperMT/releases/latest)**　·　[详细使用说明](webui/使用说明.md)　·　[模型与依赖](THIRD_PARTY.md)　·　[校验值](SHA256SUMS.txt)
 
