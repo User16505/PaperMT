@@ -1,0 +1,72 @@
+name: Bug 反馈
+description: 报告 PaperMT 在安装、启动、识别、翻译或导出时遇到的问题。
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **这里的反馈会公开显示。** 请先删去日志和截图中的用户名、个人路径、论文文件名与正文、密钥和令牌。请勿上传原论文或整个 `data` 目录。
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 问题现象与复现步骤
+      description: 可补充 PaperMT 版本、操作步骤、预期结果和实际结果。
+      placeholder: 例如，使用 v1.0.0 Hybrid，导入 PDF 后点击「翻译」，识别完成后提示翻译引擎启动失败。
+  - type: input
+    id: os
+    attributes:
+      label: 操作系统
+      description: 请填写系统名称、版本和架构。Windows 用户可以按 Win + R，输入 `winver` 查看版本。
+      placeholder: Windows 11 24H2 x64
+    validations:
+      required: true
+  - type: input
+    id: cpu
+    attributes:
+      label: CPU 型号
+      description: 在 Windows 任务管理器的「性能 → CPU」中查看。
+      placeholder: Intel Core i7-12700
+    validations:
+      required: true
+  - type: input
+    id: gpu
+    attributes:
+      label: 显卡型号
+      description: 在任务管理器的「性能 → GPU」中查看。仅有核显时请填写核显型号，确实没有显卡请填「无」。
+      placeholder: NVIDIA GeForce GT 1030 2 GB
+    validations:
+      required: true
+  - type: dropdown
+    id: backend
+    attributes:
+      label: 推理后端
+      description: 请选择出错步骤使用的后端。Hybrid 版识别用 CPU，翻译用 Vulkan。涉及多个后端时可多选。
+      multiple: true
+      options:
+        - Vulkan
+        - CUDA
+        - CPU
+    validations:
+      required: true
+  - type: input
+    id: llama-version
+    attributes:
+      label: llama.cpp 版本
+      description: |
+        在安装目录的 `llama.cpp\cpu`、`llama.cpp\vulkan` 或 `llama.cpp\cuda` 文件夹内打开终端，运行 `.\llama-server.exe --version`，填写对应后端的 build 编号或提交号。
+        若安装中断，可在 `setup\downloads.json` 的 `llama-b…-bin-…` 文件名中查看，并注明是计划安装的版本。
+      placeholder: b13171
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 报错日志
+      description: |
+        请粘贴首次报错及前后几行。安装失败请查看安装目录下的 `install.log`，运行异常请查看 `webui\data\logs` 下的 `web.log` 或 `engine.log`。
+        若错误仅在界面出现，请复制完整报错信息。提交前请再次检查并删除敏感信息。
+      placeholder: 在此粘贴已脱敏的报错内容
+      render: text
+    validations:
+      required: true
