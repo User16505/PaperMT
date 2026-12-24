@@ -1,0 +1,150 @@
+/* Result selection stays independent of the Preview / Markdown controls. */
+.result {container:result / inline-size}
+.reviewLine{display:flex;align-items:center;gap:8px;padding:4px 14px;flex:none;font-size:13px;color:var(--warn,#8e5219);background:var(--warn-soft,#fff3dc)}
+.reviewLine[hidden]{display:none}
+.reviewLine span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sourceConflict span{white-space:normal}
+.reviewLine button{flex:none;min-height:28px;padding:0 6px;color:inherit;font-weight:600}
+.reviewLine.joinLine{background:var(--input,#eef3fb);color:var(--dark,#24354d);border-bottom:1px solid var(--line,#d7dce5)}
+.reviewLine .reviewClose{font-size:19px;font-weight:400;line-height:1;padding:0 6px;min-width:28px;margin-left:2px}
+.reviewLine .reviewClose:hover{opacity:.72}
+.reviewDetails{flex:none;max-height:min(32dvh,260px);overflow:auto;padding:8px 14px 10px;font-size:12.5px;line-height:1.55;color:var(--dark,#24354d);background:var(--input,#f1f4f8);border-bottom:1px solid var(--line,#d7dce5)}
+.reviewDetails[hidden]{display:none}
+.reviewDetails .detailGroup{margin:0 0 8px}
+.reviewDetails .detailGroup:last-child{margin-bottom:0}
+.reviewDetails .detailTitle{font-weight:700;margin:0 0 3px}
+.reviewDetails .detailWords{margin:0;color:var(--muted,#687587);word-break:break-word}
+.reviewDetails .detailRow{display:flex;align-items:flex-start;gap:10px;padding:4px 0;border-top:1px dashed var(--line,#d7dce5)}
+.reviewDetails .detailRow:first-of-type{border-top:0}
+.reviewDetails .detailText{flex:1;min-width:0}
+.reviewDetails .detailReason{font-weight:600}
+.reviewDetails .detailLocator{color:var(--muted,#687587);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.reviewDetails .detailRow button{flex:none;font-size:12.5px;min-height:26px;padding:0 6px;font-weight:600}
+
+/* Locating a possible leak or a rejected paragraph happens in the formatted
+   preview, not by moving the user into the Markdown editor. */
+.paper .paper-locate{
+  outline:3px solid #e59a24;
+  outline-offset:4px;
+  border-radius:4px;
+  background:rgba(255,207,102,.20);
+  box-shadow:0 0 0 6px rgba(255,207,102,.16);
+  transition:background .25s ease,box-shadow .25s ease;
+}
+.resultVersions{height:100%;display:flex;gap:18px;align-items:stretch}
+.resultVersions button{position:relative;padding:0 1px;font-weight:600;font-size:14px;color:var(--muted);border:0;border-radius:0}
+.resultVersions button:enabled:hover{background:transparent;color:var(--blue)}
+.resultVersions button[aria-pressed=true]{color:var(--blue)}
+.resultVersions button[aria-pressed=true]::after{content:"";position:absolute;bottom:-1px;height:3px;background:currentColor;border-radius:3px 3px 0 0;left:0;right:0}
+#translatedText.hasResult:not([aria-pressed=true])::before{content:"";position:absolute;right:-7px;top:calc(50% - 9px);width:5px;height:5px;border-radius:5px;background:#18ac7c}
+#translate{color:#2f59c3}
+#staleTranslation{display:flex;align-items:center;font-size:13px;padding:6px 14px}
+#translationNotice button,#staleTranslation button{padding:0 6px;min-height:28px;color:inherit;font-weight:600}
+#translationNotice button:hover,#staleTranslation button:hover{background:#ffffff9c}
+#translationNotice.bad,#staleTranslation{background:#fff3dc;color:#8e5219}
+#staleTranslation{margin:0;justify-content:space-between;border-radius:0;gap:4px;flex-shrink:0}
+#translateEmpty{margin-top:18px;font-size:13px;color:var(--blue)}
+.versions{display:flex;padding:3px;border-radius:8px;background:#eff3f9;gap:3px}
+.versions button{flex:1;min-height:32px;justify-content:center;font-size:13px;padding:0 6px;color:var(--mid);border-radius:6px}
+.versions button[aria-pressed=true]{color:var(--blue);box-shadow:0 1px 4px #19356316;background:#fff;font-weight:600}
+#exportVersions{margin:5px 3px}
+#exportVersions button{font-size:12px;min-height:29px}
+#groupVersions{margin-bottom:13px}
+#translationDialog{width:440px}
+#translationHeading .icon{width:22px;height:22px}
+#translationDialog p{font-size:13px;line-height:1.7;margin:14px 0 18px}
+#translationPlan{color:#334764;min-height:44px}
+#translationModel{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted);margin:0 0 20px 4px;overflow-wrap:anywhere}
+#translationModel.error{color:#a33d2a}
+#translationModel .dot{flex:none}
+#translationDialog .actions{border-top:1px solid var(--edge);padding-top:18px}
+#translatorInfo{overflow-wrap:anywhere}
+#info dl{margin:12px 0;gap:8px 0}
+#info p{font-size:13px;margin:14px 0 16px}
+#meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Use the filebar beside the Import button on desktop and the mobile footer
+   on narrow screens. Starting a second task never inserts a new row. */
+#taskDock{min-width:0}
+@media(min-width:801px){
+  .filebar:has(#taskDock #taskProgress>div:not([hidden])) .fileInfo{flex:1 1 200px;min-width:100px}
+  #taskDock:has(#taskProgress>div:not([hidden])){
+    flex:0 1 440px;min-width:clamp(185px,24vw,390px);padding-inline:6px 2px
+  }
+  #taskDock #taskProgress{margin-left:auto;margin-right:0}
+}
+#taskProgress{
+  container:tasks / inline-size;max-width:460px;margin-inline:auto;min-width:0;
+  display:grid;gap:3px;font-size:12px;font-variant-numeric:tabular-nums
+}
+#compactNav #taskProgress{flex:1;margin:0;gap:2px}
+#taskProgress>div{
+  display:flex;align-items:center;gap:7px;height:20px;min-width:0;
+  padding:0 8px;border-radius:6px;background:none;line-height:18px;white-space:nowrap
+}
+#compactNav #taskProgress>div{height:19px;padding:0 6px}
+#taskProgress .spinner{width:11px;height:11px;border-width:1.5px}
+#taskProgress .track{height:4px}
+#taskProgress [role=status]{font-weight:600;min-width:7em}
+#taskProgress .activity{min-width:8em;max-width:12em;overflow:hidden;text-overflow:ellipsis;color:var(--mid)}
+#taskProgress .phaseTime{text-align:right;min-width:3em;color:var(--muted)}
+#taskProgress .bad{justify-content:center;gap:4px}
+#taskProgress .bad [role=status]{min-width:0}
+#taskProgress .bad button{min-height:18px;padding:0 2px;color:inherit;font-size:12px}
+#taskProgress .issue{text-decoration:underline;text-underline-offset:2px}
+#dismissTranslationError .icon{width:13px;height:13px}
+@container tasks (max-width:380px){
+  #taskProgress>div{gap:5px}
+  #taskProgress .phaseTime{display:none}
+  #taskProgress .activity{min-width:7.5em;max-width:11em}
+}
+@container tasks (max-width:278px){
+  #taskProgress .spinner{display:none}
+  #taskProgress>div{font-size:11px;gap:4px}
+  #taskProgress [role=status]{min-width:0}
+  #taskProgress .bad button{font-size:11px}
+  #taskProgress .activity{width:24px;min-width:0;font-size:0;color:inherit;text-align:right}
+  #taskProgress #translationNotice .activity[tabindex="0"]::after{content:'查看';font-size:11px}
+}
+@container result (max-width:470px){
+  .panelHead{padding:0 10px 0 14px;gap:0}
+  .panelHead i{margin:0 4px}
+  .tabs .icon{display:none}
+  .tabs button{padding:0 7px;font-size:12px}
+  .resultVersions{gap:13px}
+  .resultVersions button{font-size:13px}
+  #stats{overflow:hidden;display:block;text-overflow:ellipsis}
+}
+@container result (max-width:338px){
+  .panelHead{padding:0 6px 0 9px}
+  .panelHead i{display:none}
+  .tabs button{padding:0 4px;font-size:11px}
+  .resultVersions{gap:9px}
+  .resultVersions button{font-size:12px}
+  #copy{min-width:24px;padding:0 3px}
+  #staleTranslation{font-size:12px;padding:5px 8px}
+}
+@media(max-width:1020px){.filebar{gap:6px}.filebar button.outline,.filebar button.primary{padding:0 11px}}
+@media(max-width:650px){
+  .filebar{flex-wrap:wrap;gap:6px;padding:10px 0;min-height:0}
+  .fileInfo{width:100%;display:flex;align-items:center;gap:10px;margin:0 0 2px}
+  .fileName{min-width:0;flex:1}
+  #meta{max-width:50%;font-size:11px;margin-top:0}
+  .filebar>.grow{display:none}
+  .filebar>button,.filebar>.wrap{flex:1}
+  .filebar .wrap>#export{width:100%}
+  .filebar button.outline,.filebar button.primary{padding:0 6px;font-size:13px;gap:4px;min-height:32px}
+  .filebar [data-pick] .hide-small{display:inline}
+}
+@media(max-width:510px){
+  .filebar #translate svg{display:none}
+}
+@media(max-width:400px){.filebar button>.icon{display:none}}
+#translationDraft{
+  padding:24px clamp(20px,2.6vw,54px) 50px;max-width:1050px;margin:0 auto;
+  white-space:pre-wrap;overflow-wrap:anywhere;
+}
+#translationDraft::after{
+  content:'';display:inline-block;width:2px;height:1em;margin-left:3px;
+  vertical-align:-.14em;background:var(--primary);
+}
+#translationNotice .activity[tabindex="0"]{cursor:pointer;text-decoration:underline;text-underline-offset:3px}

@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>PaperMT · 论文翻译工作台</title>
+  <script src="/static/color-mode.js?v=1.0.0-Beta"></script>
+  <link rel="icon" href="/static/mark.svg">
+  <link rel="stylesheet" href="/static/paper.css?v=1.0.0-Beta">
+  <link rel="stylesheet" href="/static/app.css?v=1.0.0-Beta">
+  <link rel="stylesheet" href="/static/translation.css?v=1.0.0-Beta">
+  <link rel="stylesheet" href="/static/theme.css?v=1.0.0-Beta">
+  <link rel="stylesheet" href="/static/papermt.css?v=1.0.0-Beta">
+  <link rel="stylesheet" href="/static/stats.css?v=1.0.0-Beta">
+  <script defer src="/static/vendor/markdown-it.min.js"></script>
+  <script defer src="/static/vendor/purify.min.js"></script>
+  <script defer src="/static/render.js?v=1.0.0-Beta"></script>
+  <script defer src="/static/archive.js?v=1.0.0-Beta"></script>
+  <script defer src="/static/vendor/tex-svg.js"></script>
+  <script defer src="/static/progress.js?v=1.0.0-Beta"></script>
+  <script defer src="/static/translation.js?v=1.0.0-Beta"></script>
+  <script defer src="/static/stats.js?v=1.0.0-Beta"></script>
+  <script defer src="/static/papermt.js?v=1.0.0-Beta"></script>
+  <script defer src="/static/app.js?v=1.0.0-Beta"></script>
+</head>
+<body>
+<header class="top">
+  <img src="/static/mark.svg" alt="" width="35" height="35"><b>PaperMT</b><i></i><span class="top-title">论文翻译工作台</span>
+  <div class="subjectChip">
+    <button id="subjectSwitch" type="button" aria-haspopup="menu" aria-controls="subjectMenu" aria-expanded="false" title="切换学科预设" disabled>
+    <svg aria-hidden="true" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/></svg>
+    <span id="subjectName">学科预设</span>
+    <span data-icon="down"></span>
+    </button>
+    <div id="subjectMenu" class="popover" role="menu" aria-label="学科预设" hidden></div>
+  </div>
+  <div class="grow"></div>
+  <button class="local" id="local" title="查看本地运行状态"><span class="dot"></span><span id="online">正在连接</span></button>
+  <i></i>
+  <button id="past" class="bare" title="查看本地历史记录" aria-label="历史记录"><span data-icon="history"></span><span class="hide-small">历史记录</span><em id="busyBadge" hidden></em></button>
+  <button id="statsBtn" class="bare" title="任务统计" aria-label="任务统计"><span data-icon="chart"></span><span class="hide-small">任务统计</span></button>
+  <div id="themeSwitch" role="group" aria-label="外观">
+    <button data-mode="light" aria-label="浅色" title="浅色"><span data-icon="sun"></span></button>
+    <button data-mode="dark" aria-label="深色" title="深色"><span data-icon="moon"></span></button>
+    <button data-mode="eye" aria-label="护眼" title="护眼"><span data-icon="leaf"></span></button>
+  </div>
+  <button id="settings" class="square" title="设置" aria-label="设置"><span data-icon="settings"></span></button>
+</header>
+<input type="file" id="pick" hidden multiple accept=".pdf,.png,.jpg,.jpeg,.bmp,.webp,.tif,.tiff">
+<main>
+  <section id="welcome" hidden>
+    <div class="dropzone">
+      <img src="/static/drop.svg" width="178" height="128" alt="">
+      <h1>拖入论文 PDF 或图片</h1>
+      <p>用 PaddleOCR 整页识别论文，再逐页翻译。也可以粘贴图片。</p>
+      <button class="primary" data-pick><span data-icon="upload"></span>选择文件</button>
+      <button class="text" id="example">载入示例论文<span data-icon="next"></span></button>
+      <small>支持 PDF、JPG、PNG、WebP、BMP、TIFF，每个文件最多 128 MB</small>
+    </div>
+  </section>
+  <section class="filebar" id="filebar" hidden>
+    <div id="fileIcon"></div>
+    <div class="fileInfo">
+      <div class="fileName"><h1 id="name"></h1><span id="sample" hidden>示例</span><button id="groupChip" hidden><span data-icon="folder"></span><span id="groupName"></span></button></div>
+      <div class="fileDetails">
+        <div class="pager" id="filePager" role="group" aria-label="组内切换" hidden>
+          <span id="fileLabel">图片</span>
+          <button id="filePrev" class="square" aria-label="上一张图片"><span data-icon="prev"></span></button>
+          <input id="fileNo" type="text" inputmode="numeric" aria-label="跳转到第几张图片" value="1" autocomplete="off"><span id="fileCount"></span>
+          <button id="fileNext" class="square" aria-label="下一张图片"><span data-icon="next"></span></button>
+        </div>
+        <div id="meta"></div>
+      </div>
+    </div>
+    <div class="grow" id="taskDock">
+      <div id="taskProgress" role="group" aria-label="任务进度">
+        <div id="notice" hidden><span class="spinner"></span><span id="progressText" role="status"></span><span class="track"><span></span></span><span class="activity"></span><span id="clock" class="phaseTime"></span><button class="issue" hidden>查看详情</button></div>
+        <div id="translationNotice" hidden><span class="spinner"></span><span id="translationStatus" role="status"></span><span class="track"><span></span></span><span class="activity"></span><span class="phaseTime"></span><button class="issue" hidden>查看详情</button><button id="dismissTranslationError" aria-label="隐藏翻译错误" title="隐藏翻译错误" hidden><span data-icon="x"></span></button></div>
+      </div>
+    </div>
+    <button class="outline" data-pick title="导入文件，也可以拖入或粘贴图片"><span data-icon="upload"></span><span class="hide-small">导入文件</span></button>
+    <button class="primary" id="run"></button>
+    <button class="primary" id="translate" title="使用本机模型翻译为简体中文" aria-haspopup="dialog"><span data-icon="lang"></span>翻译</button>
+    <div class="wrap">
+      <button class="primary" id="export" aria-haspopup="menu" aria-expanded="false"><span data-icon="download"></span>导出<span data-icon="down"></span></button>
+      <div class="popover" id="exports" role="menu" hidden>
+        <div class="scope" id="scope" role="group" aria-label="导出范围" hidden>
+          <button id="onePage">本页</button><button id="one">当前文件</button>
+          <button id="whole">合并整组</button><button id="batchExport" title="整组批量导出，每份文档单独保存，打包为 ZIP">批量导出</button>
+        </div>
+        <div class="versions" id="exportVersions" hidden><button>识别结果</button><button>中文译文</button></div>
+        <small id="exportHint">导出整个文档</small>
+        <button data-format="pdf"><span data-icon="pdf"></span>PDF 文档<small>.pdf</small></button>
+        <button data-format="md"><span data-icon="code"></span>Markdown<small>.md</small></button>
+        <button data-format="html"><span data-icon="globe"></span>离线网页<small>.html</small></button>
+        <button data-format="docx"><span data-icon="file"></span>Word 文档<small>.docx</small></button>
+      </div>
+    </div>
+  </section>
+  <div class="mobileSwitch" id="mobile" hidden><button class="selected">原文</button><button>识别结果</button></div>
+  <div id="workspace" hidden>
+    <section class="panel original">
+      <div class="panelHead">
+        <h2><span data-icon="image"></span>原文</h2><div class="grow"></div>
+        <button id="minus" class="square" title="缩小"><span data-icon="minus"></span></button>
+        <button id="zoom" title="恢复原始尺寸">100%</button>
+        <button id="plus" class="square" title="放大"><span data-icon="plus"></span></button>
+        <i></i>
+        <button id="fit" class="square" title="适合页面"><span data-icon="fit"></span></button>
+        <button id="width" class="square" title="适合宽度"><span data-icon="width"></span></button>
+      </div>
+      <div id="canvas" tabindex="0">
+        <div id="surface"><img draggable="false" id="source" alt="原文预览"></div>
+      </div>
+      <div class="foot" id="originalFooter">
+        <div id="navBlock">
+          <span id="single" hidden></span>
+          <div class="pager" id="pagePager" hidden><span>页码</span><button id="prev" title="上一页" class="square" aria-label="上一页"><span data-icon="prev"></span></button>
+        <input id="page" type="text" inputmode="numeric" aria-label="跳转到页码" value="1"><span id="pages"></span>
+        <button id="next" title="下一页" class="square" aria-label="下一页"><span data-icon="next"></span></button></div>
+        </div>
+        <div class="grow"></div>
+        <button id="sync" aria-label="同步滚动" title="按相对位置同步滚动原文和结果" aria-pressed="false"><span data-icon="link"></span>同步滚动</button>
+      </div>
+    </section>
+    <div id="split" role="separator" tabindex="0" aria-label="调整左右宽度，双击复原" aria-orientation="vertical"></div>
+    <section class="panel result">
+      <div class="panelHead">
+        <div class="resultVersions" aria-label="切换结果"><button id="originalText" aria-pressed="true">识别结果</button><button id="translatedText" aria-pressed="false">中文译文</button></div><div class="grow"></div>
+        <div class="tabs"><button id="preview" class="selected"><span data-icon="eye"></span>预览</button><button id="code" title="编辑 Markdown"><span data-icon="code"></span>Markdown</button></div>
+        <i></i>
+        <button id="copy" class="square" title="复制本页 Markdown" aria-label="复制本页 Markdown"><span data-icon="copy"></span></button>
+      </div>
+      <div id="staleTranslation" hidden>识别结果已修改，以下为旧译文。<button class="text" id="refreshTranslation">重新翻译</button></div>
+      <div id="sourceConflict" class="reviewLine" role="alert" hidden><span>原文已在其他窗口更新。当前草稿尚未保存，请先复制。</span><button class="text" id="reloadSource">查看新版</button></div>
+      <div id="joinNotice" class="reviewLine joinLine" role="status" hidden><span></span><button class="text" id="reviewPrev">查看译文</button><button class="reviewClose" id="joinClose" aria-label="关闭合译提示" title="关闭合译提示">×</button></div>
+      <div id="checkNotice" class="reviewLine checkLine" role="status" hidden><span></span><button class="text" id="reviewWord" hidden>定位漏词</button><button class="text" id="reviewCheck" hidden>定位校验</button><button class="text" id="reviewDetails" aria-expanded="false">详情</button><button class="reviewClose" id="checkClose" aria-label="关闭核验提示" title="关闭核验提示">×</button></div>
+      <div id="reviewDetailsPanel" class="reviewDetails" hidden></div>
+      <div id="content">
+        <div id="empty" hidden><div id="emptyIcon"></div><h3></h3><p></p><button class="outline" id="translateEmpty" hidden>翻译本页</button></div>
+        <article id="paper" class="paper" hidden></article>
+        <textarea id="editor" aria-label="Markdown 编辑器" placeholder="在这里编辑本页 Markdown…" spellcheck="false" hidden></textarea>
+      </div>
+      <div class="foot"><span id="stats"></span><div class="grow"></div><span id="saveState"></span></div>
+    </section>
+  </div>
+  <div id="compactNav" class="foot" hidden></div>
+</main>
+<dialog id="progressError" aria-labelledby="issueTitle">
+  <h2 id="issueTitle"></h2><p></p>
+  <div class="actions"><button class="primary close">知道了</button></div>
+</dialog>
+<div id="drag" hidden><div><span data-icon="upload"></span>松开以导入文档</div></div>
+<div id="toast" role="status" hidden></div>
+<dialog id="history"><div class="dialogHead"><h2>历史记录</h2><div class="grow"></div><button class="square close" aria-label="关闭"><span data-icon="x"></span></button></div>
+  <div class="histTools">
+    <input id="search" type="search" placeholder="查找分组或文件" aria-label="查找分组或文件">
+    <button id="newGroup" class="outline"><span data-icon="plus"></span>新建分组</button>
+  </div>
+  <div id="selectionActions" hidden>
+    <b id="selectedCount"></b>
+    <div class="grow"></div>
+    <button id="batchDelete" hidden><span data-icon="trash"></span>批量删除</button>
+    <button id="moveTo">移至分组</button><button id="ungroup">移出分组</button>
+    <button id="clearChecks" class="square" title="取消选择" aria-label="取消选择"><span data-icon="x"></span></button>
+  </div>
+  <div id="list"></div>
+  <div class="hint"><span data-icon="lock"></span>文件保存在本机，勾选后可分组和移动</div>
+</dialog>
+<dialog id="groupEditor" class="groupDialog">
+  <div class="dialogHead"><h2 id="groupTitle">新建分组</h2><div class="grow"></div><button class="square close" aria-label="关闭"><span data-icon="x"></span></button></div>
+  <label id="targetLabel" hidden>目标分组<select id="targetGroup"></select></label>
+  <label id="nameLabel">分组名称<input id="groupInput" maxlength="80" autocomplete="off" placeholder="输入分组名称"></label>
+  <p id="groupDesc"></p>
+  <div class="actions"><button class="outline" id="dismissGroup">取消</button><button class="primary" id="saveGroup">新建分组</button></div>
+</dialog>
+<dialog id="groupExport" class="groupDialog">
+  <div class="dialogHead"><h2>导出整组</h2><div class="grow"></div><button class="square close" aria-label="关闭"><span data-icon="x"></span></button></div>
+  <div class="versions" role="group" aria-label="整组导出方式">
+    <button id="histMerge">合并整组</button><button id="histBatch">批量导出（ZIP）</button>
+  </div>
+  <p id="groupSummary"></p>
+  <div class="versions" id="groupVersions" hidden><button>识别结果</button><button>中文译文</button></div>
+  <div class="exportFormats">
+    <button data-history-format="pdf"><span data-icon="pdf"></span>PDF 文档<small>.pdf</small></button>
+    <button data-history-format="md"><span data-icon="code"></span>Markdown<small>.md</small></button>
+    <button data-history-format="html"><span data-icon="globe"></span>离线网页<small>.html</small></button>
+    <button data-history-format="docx"><span data-icon="file"></span>Word 文档<small>.docx</small></button>
+  </div>
+</dialog>
+<dialog id="translationDialog" aria-labelledby="translationHeading">
+  <div class="dialogHead"><h2 id="translationHeading"><span data-icon="lang"></span>翻译为简体中文</h2><div class="grow"></div><button class="square close" aria-label="关闭"><span data-icon="x"></span></button></div>
+  <p class="trIntro" id="trIntro">识别结果和译文分开保存在本机。</p>
+  <label class="subjectRow">学科预设<select id="trSubject" aria-label="翻译学科预设"></select></label>
+  <div id="translationScope" class="versions" aria-label="翻译范围">
+    <button data-scope="page">本页</button><button data-scope="doc">当前文件</button><button data-scope="group">整组</button>
+  </div>
+  <div id="translationModes" role="radiogroup" aria-label="翻译方式" hidden>
+    <label class="checkLine"><input type="radio" name="translationMode" value="resume"><span id="resumeLabel">继续翻译</span></label>
+    <label class="checkLine"><input type="radio" name="translationMode" value="redo"><span id="redoLabel">仅用已有原文重新翻译</span></label>
+    <label class="checkLine"><input type="radio" name="translationMode" id="reparseSource" value="reparse">重新识别 PDF 并翻译（新建副本）</label>
+  </div>
+  <p id="translationPlan" aria-live="polite"></p>
+  <p id="priorSubject" hidden></p>
+  <div id="translationModel"><span class="dot"></span><span id="translationModelText"></span></div>
+  <div class="actions"><button class="outline" id="dismissTranslation">取消</button><button class="primary" id="startTranslation">开始翻译</button></div>
+</dialog>
+<dialog id="info" aria-label="设置"><div class="dialogHead"><h2>设置</h2><div class="grow"></div><button class="square close" aria-label="关闭"><span data-icon="x"></span></button></div>
+  <div class="prefNav"><button data-section="general">常规</button><button data-section="prompts">学科预设</button><button data-section="engines">本地引擎</button><button data-section="service">运行状态</button></div>
+  <div class="prefBody">
+  <section id="general">
+    <h3>外观</h3>
+    <div id="appearances">
+      <button data-color="light"><span class="swatch"></span>浅色</button>
+      <button data-color="dark"><span class="swatch"></span>深色</button>
+      <button data-color="eye"><span class="swatch"></span>护眼</button>
+    </div>
+    <h3>论文翻译</h3>
+    <label class="checkLine"><input type="checkbox" id="skipReferences" checked>不翻译参考文献（建议）</label>
+    <p>遇到 References、Bibliography 或“参考文献”等标题后，保留文献原文和引用信息。该选项用于之后的翻译。</p>
+    <h3>公式识别</h3>
+    <label class="checkLine"><input type="checkbox" id="formulaImageFallback" checked>复杂公式使用原图（建议）</label>
+    <p>保留难以可靠识别的密集矩阵、长分式和异常公式的原图与编号。关闭后保留识别出的公式文本。仅对之后识别或重新解析的页面生效。</p>
+  </section>
+  <section id="prompts" hidden>
+    <label class="subjectRow">当前学科<select id="prefSubject"></select></label>
+    <p id="profileNote"></p>
+    <div class="prefRow subjectTools">
+      <div class="versions" role="group" aria-label="预设内容">
+        <button id="editPrompt" aria-pressed="true">提示词与术语</button>
+        <button id="editRules" aria-pressed="false">译后纠错</button>
+        <button id="editLabels" aria-pressed="false">保留原文标签</button>
+        <button id="editTerms" aria-pressed="false">术语补全</button>
+      </div>
+      <button id="restoreOriginal" class="text" hidden>还原升级前提示词</button>
+      <button id="resetProfileTab" class="text">恢复默认</button>
+    </div>
+    <div id="promptPanel">
+      <textarea id="promptText" aria-label="翻译模型提示词" spellcheck="false" maxlength="24000"></textarea>
+      <p>术语每行写成「英文 = 中文」。提示词、原文和译文共用 8K 上下文。切换学科会保留编辑，保存后生效。</p>
+    </div>
+    <div id="rulesPanel" hidden>
+      <label class="checkLine"><input type="checkbox" id="profileEnabled">启用本学科的译后纠错</label>
+      <p id="ruleHint"></p>
+      <textarea id="ruleText" aria-label="学科纠错规则" spellcheck="false" maxlength="12000" placeholder="英文原词 | 误译 | 正确译法"></textarea>
+      <p>每行填写「英文原词 | 误译 | 正确译法」。仅在对应原文出现该词且误译位置明确时修正。公式、代码和格式保护始终开启。</p>
+    </div>
+    <div id="labelsPanel" hidden>
+      <p>每行填写一个需要原样保留的专名、缩写、软件名或测试网络标签。只整行匹配，不翻译、不报漏词；仅对当前学科生效。</p>
+      <textarea id="labelText" aria-label="保留原文的技术标签" spellcheck="false" maxlength="12000" placeholder="例如：&#10;IEEE 123-bus&#10;ResNet-50"></textarea>
+      <p>通用出版元数据（Manuscript received、资助、通讯邮箱、DOI）和 ORCID 始终保留，不需要重复填写。这里的标签不会覆盖其他学科，也不支持正则表达式。</p>
+    </div>
+    <div id="termsPanel" hidden>
+      <p>每行填写「原文触发词 | 译文中的残留或字面译法 | 正确写法」。仅当原文出现触发词时，按当前学科规则做字面补全；不支持正则表达式。</p>
+      <textarea id="termText" aria-label="学科术语补全规则" spellcheck="false" maxlength="12000" placeholder="例如：&#10;droop | droop | 下垂"></textarea>
+      <p>适合修复模型偶尔保留英文词或把标题译得过于字面的情况。公式、数字、Markdown 标记仍由通用校验保护。</p>
+    </div>
+  </section>
+  <section id="engines" hidden>
+    <div class="prefRow"><h3>引擎与模型位置</h3><button id="resetPaths" class="text">恢复默认路径</button></div>
+    <p>填写本机绝对路径。使用相同目录结构时，指定 llama.cpp 文件夹即可自动填入五项路径。</p>
+    <div class="prefRow"><input type="text" id="engineRoot" aria-label="llama.cpp 根目录" placeholder="例如 D:\PaperMT\Hybrid\llama.cpp"><button id="fillPaths" class="outline">填入路径</button></div>
+    <div id="pathInputs"></div>
+    <p>使用可信的本机 llama-server.exe。识别使用 PaddleOCR-VL 1.8，翻译使用 8K Hy-MT3。保存路径后，相关引擎会重新加载。</p>
+  </section>
+  <section id="service" hidden>
+  <dl><dt>安装版本</dt><dd id="editionName"></dd><dt>版面分析</dt><dd id="layoutDevice"></dd><dt>识别模型</dt><dd>PaddleOCR-VL 1.8</dd><dt>识别引擎</dt><dd id="ocrDevice"></dd><dt>翻译引擎</dt><dd id="translationDevice"></dd><dt>运行参数</dt><dd>4 并发 · 65,536 上下文</dd><dt>模型状态</dt><dd id="modelState"></dd></dl>
+  <dl><dt>本地翻译</dt><dd id="translatorInfo">Hy-MT3</dd><dt>翻译设置</dt><dd>8K 上下文 · 可编辑系统提示词</dd></dl>
+  <p>登录 Windows 后，工作台和翻译服务会在后台启动，无需保留终端。OCR 在首次识别时加载。空闲 10 分钟后，翻译模型休眠，OCR 模型卸载。关闭网页后任务仍可继续。</p>
+  <button class="outline danger" id="quit"><span data-icon="power"></span>退出本地服务</button>
+  </section>
+  </div>
+  <div id="prefError" class="error" role="status" hidden></div>
+  <div class="actions"><button id="prefCancel" class="outline">取消</button><button id="prefSave" class="primary">保存设置</button></div>
+</dialog>
+<dialog id="report" aria-label="PaperMT 任务统计">
+  <div class="dialogHead"><h2><span data-icon="chart"></span>PaperMT 任务统计</h2><div class="grow"></div><button class="square close" aria-label="关闭"><span data-icon="x"></span></button></div>
+  <div class="reportActions"><select id="reportList" aria-label="选择任务"></select>
+    <button id="statsDownload" class="bare" title="保存本次任务的统计数据，不含论文原文和译文">导出 JSON</button>
+  </div>
+  <nav id="reportTabs" aria-label="统计视图"></nav>
+  <div id="reportBody"></div>
+</dialog>
+<dialog id="confirm" aria-labelledby="confirmTitle">
+  <h2 id="confirmTitle"></h2><p></p>
+  <div id="dissolveOption" hidden>
+    <label class="checkLine"><input type="checkbox" id="dissolveGroups" checked aria-describedby="dissolveNames">同时解散分组</label>
+    <div id="dissolveNames"></div>
+  </div>
+  <div class="actions"><button class="outline close" autofocus>取消</button><button class="primary" id="yes"></button></div>
+</dialog>
+</body></html>

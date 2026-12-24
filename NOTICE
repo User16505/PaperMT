@@ -1,0 +1,9 @@
+PaperMT
+Copyright 2026 PaperMT contributors (https://github.com/User16505/PaperMT)
+
+PaperMT is licensed under the Apache License, Version 2.0.
+The license text is included in LICENSE.
+
+Third-party components retain their respective copyright and license notices.
+See THIRD_PARTY.md, setup/licenses/ and webui/static/vendor/NOTICE.txt.
+Model weights and inference engines are downloaded separately at install time.

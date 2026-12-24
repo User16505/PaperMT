@@ -2,6 +2,8 @@
 
 <h1 align="center">PaperMT</h1>
 
+<p align="center"><a href="LICENSE">Apache-2.0</a> · <a href="https://github.com/User16505/PaperMT/releases/download/v1.0.0-Beta/PaperMT-1.0.0-Beta-source.zip">下载完整源码</a> · <a href="#从源码构建">从源码构建</a></p>
+
 **2GB 显存亮机卡与无独显轻薄本也能跑的全离线论文翻译平台**
 
 PaperMT 基于 [PaddleOCR-VL 1.8](https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.8-GGUF) 和 [Hy-MT3 1.8B](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF) 构建。前者识别论文中的正文、公式和表格，后者将英文译为简体中文。
@@ -16,7 +18,7 @@ Hybrid 用 CPU 识别论文，用显卡翻译。GT 1030 2 GB 的实测翻译速�
 
 导入 PDF 或图片后，可按双栏阅读顺序识别、拼接跨页段落并对照查看原文和译文。修改提示词后可复用识别结果，译文可导出为 PDF、Word、Markdown 或 HTML。
 
-[反馈 Bug](https://github.com/User16505/PaperMT/issues/new?template=bug_report.yml)　·　[详细使用说明](webui/使用说明.md)　·　[模型与依赖](THIRD_PARTY.md)　·　[校验值](SHA256SUMS.txt)
+[反馈 Bug](https://github.com/User16505/PaperMT/issues/new?template=bug_report.yml)　·　[详细使用说明](webui/使用说明.md)　·　[模型与依赖](THIRD_PARTY.md)　·　[校验值](https://github.com/User16505/PaperMT/releases/download/v1.0.0-Beta/SHA256SUMS.txt)
 
 ## 选哪个版本
 
@@ -55,8 +57,39 @@ Hybrid 用 CPU 识别论文，用显卡翻译。GT 1030 2 GB 的实测翻译速�
 
 ## 下载安装包
 
-请在上方表格点对应版本的名称，或从 [v1.0.0-Beta 发布页](https://github.com/User16505/PaperMT/releases/tag/v1.0.0-Beta) 的 Assets 选择一个带 Windows-x64 字样的 EXE。GitHub 自动生成的 Source code 压缩包仅为发布说明和依赖清单的快照，不包含完整程序。
+请在上方表格点对应版本的名称，或从 [v1.0.0-Beta 发布页](https://github.com/User16505/PaperMT/releases/tag/v1.0.0-Beta) 的 Assets 选择一个带 Windows-x64 字样的 EXE。
 
-## 使用许可
+## 开源协议
 
-个人非商业用途及非商业教学和学术研究可免费使用。未经许可请勿二次打包分发或转售。详见 [PaperMT 软件使用许可](LICENSE) 和 [第三方说明](THIRD_PARTY.md)。
+PaperMT 的工作台、前端和安装器源码采用 [Apache License 2.0](LICENSE)，允许在遵守协议的前提下使用、修改、商用和再分发。版权及归属信息见 [NOTICE](NOTICE)。模型、推理引擎和第三方库遵循各自的许可，详见 [第三方说明](THIRD_PARTY.md)。
+
+## 从源码构建
+
+可以克隆本仓库或下载 [1.0.0-Beta 完整源码](https://github.com/User16505/PaperMT/releases/download/v1.0.0-Beta/PaperMT-1.0.0-Beta-source.zip)。该版本最初的 Git 标签早于源码公开时间，GitHub 发布页自动生成的两个 Source code 文件只包含当时的发布资料。
+
+在 Windows x64 上安装 Python 3.13 和 .NET Framework 4.8，打开 PowerShell，进入仓库根目录后运行
+
+```powershell
+py -3.13 -B -X utf8 setup/build.py
+```
+
+构建脚本使用系统的 C# 编译器，首次运行会下载并校验固定版本的 uv。生成的四个安装程序、旧版启动修复工具和校验清单位于 `dist/`。选择一个安装程序运行即可。安装程序会创建独立的 Python 环境并下载所需的引擎和模型。模型权重、用户设置和文档历史均不随源码分发。
+
+### 代码结构
+
+- `webui/` 包含本地服务、识别、翻译、术语处理与导出逻辑。
+- `webui/static/` 包含前端和离线渲染依赖。
+- `setup/` 包含 Windows 安装器、构建脚本、依赖版本与下载清单。
+- `webui/tests/` 包含独立运行的回归测试。
+
+### 运行离线测试
+
+可以用已安装的 Hybrid 版 Python 环境运行源码中的测试。如果自定义了安装目录，请调整第一行的路径。
+
+```powershell
+$python = Join-Path $env:LOCALAPPDATA 'PaperMT\Hybrid\.venv\Scripts\python.exe'
+& $python -I -B -X utf8 webui/tests/check_translate_client.py
+& $python -I -B -X utf8 webui/tests/check_adversarial_numeric.py
+```
+
+默认跳过需要实时翻译模型的两项测试。要运行它们，请确认本机已启动对应的翻译服务，再为第一条测试命令添加 `--live`。浏览器脚本测试需要 Node.js，PDF 导出测试需要 Edge 或 Chrome。

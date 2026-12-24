@@ -1,0 +1,10 @@
+* text=auto eol=lf
+SHA256SUMS.txt export-ignore
+*.cmd text eol=crlf
+*.py text eol=lf
+*.cs text eol=lf
+*.md text eol=lf
+*.lock text eol=lf
+*.txt text eol=lf
+*.ico binary
+*.pdf binary

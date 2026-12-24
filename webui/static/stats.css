@@ -1,0 +1,53 @@
+#report[open]{width:min(760px,96vw);max-height:min(91dvh,875px);overflow:hidden}
+#report .dialogHead{flex:none}
+#report .reportActions{display:flex;padding:0 24px;gap:12px;align-items:center;flex:none}
+#reportList{flex:1;min-width:0;width:0;margin:0;text-overflow:ellipsis}
+#statsDownload{color:var(--blue);font-size:12px;flex:none}
+#reportTabs{display:flex;flex:none;gap:20px;overflow:auto;padding:7px 24px 0;border-bottom:1px solid var(--edge)}
+#reportTabs:empty{display:none}
+#reportTabs button{font-size:13px;color:var(--mid);background:none;border:0;white-space:nowrap;padding:10px 1px;border-radius:0;border-bottom:2px solid transparent}
+#reportTabs button[aria-pressed=true]{color:var(--blue);border-color:var(--primary);font-weight:650}
+#reportTabs button:hover{color:var(--blue)}
+#reportBody{overflow:auto;overscroll-behavior:contain;font-variant-numeric:tabular-nums;padding:16px 24px 22px;min-height:60px}
+#reportBody .metricHead{border:0;margin:0;padding:0 0 14px}
+#reportBody .metricLine{min-height:30px}
+#reportBody .metricLine>span:first-child{width:116px}
+#reportBody .metricLine b{min-width:113px}
+#reportBody .metricBar{background:var(--soft);height:7px}
+#reportBody .metricLine:nth-child(odd) .metricBar span{opacity:.85}
+#reportBody h3{font-size:13px;color:var(--dark);margin:17px 0 9px}
+#reportBody h3:first-child{margin-top:0}
+#reportBody .summaryCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(119px,1fr));margin:0 0 13px;gap:8px}
+#reportBody .summaryCards>div{min-width:0;background:var(--soft);padding:11px 12px;border:0;border-radius:9px;font-size:12px;color:var(--mid)}
+#reportBody .summaryCards b{display:block;color:var(--dark);font-size:15px;line-height:1.45;overflow-wrap:anywhere}
+#reportBody .summaryCards span{line-height:1.6}
+#reportBody .reportTable{overflow:auto;max-height:320px;border:1px solid var(--edge);border-radius:9px}
+.reportTable table{border-collapse:separate;border-spacing:0;font-size:12px;width:100%;color:var(--mid);white-space:nowrap}
+.reportTable :is(th,td){padding:8px 10px;text-align:right}
+.reportTable :is(th,td):first-child{text-align:left}
+.reportTable th{font-weight:500;color:var(--mid);background:var(--soft);position:sticky;top:0}
+.reportTable tbody tr+tr td{border-top:1px solid var(--edge)}
+.reportTable td{color:var(--ink)}
+.reportTable tr:hover td{background:var(--hover)}
+#reportBody .reportPage{width:100%;background:var(--input);color:var(--ink);border:1px solid var(--line);border-radius:7px;font-size:13px;padding:8px;margin-bottom:12px}
+#reportBody .diagnostic{border-left:3px solid var(--primary);background:var(--accent-soft);color:var(--ink);border-radius:4px;padding:9px 12px;font-size:12px;line-height:1.7;margin-top:10px}
+#reportBody .trackRow{display:grid;grid-template-columns:44px 1fr 110px;gap:8px;margin:9px 0;align-items:center;font-size:12px;color:var(--mid)}
+#reportBody .trackRow>span:last-child{text-align:right}
+#reportBody .track{height:15px;background:var(--soft);border-radius:3px;position:relative;overflow:hidden}
+#reportBody .track i{display:block;position:absolute;height:100%;min-width:1px;background:var(--blue)}
+#reportBody .trLane i{background:var(--success-dot)}
+#reportBody .resourceGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.resourceGrid section{padding:13px 14px;border:1px solid var(--edge);border-radius:10px;font-size:12px;color:var(--mid);min-width:0}
+.resourceGrid strong{display:block;font-size:15px;color:var(--dark);margin:4px 0}
+.resourceGrid svg{width:100%;height:57px;display:block;margin-top:8px;color:var(--primary);background:linear-gradient(0deg,var(--soft),transparent)}
+#reportBody .reportEmpty{line-height:1.65;color:var(--muted);font-size:13px}
+@media(max-width:600px){
+ #report .reportActions,#reportBody{padding-inline:14px}
+ #reportTabs{gap:15px;padding-inline:14px}
+ #reportBody .metricLine>span:first-child{width:86px}
+ #reportBody .metricLine b{min-width:83px}
+ #reportBody .metricHead{flex-wrap:wrap;gap:5px}
+ #reportBody .summaryCards{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #reportBody .resourceGrid{grid-template-columns:1fr}
+ #reportBody .trackRow{grid-template-columns:37px 1fr 86px}
+}

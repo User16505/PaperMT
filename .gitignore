@@ -1,0 +1,37 @@
+# Local workbench, user settings, documents and engine caches
+/webui/data/
+/webui/web_lib/
+/webui/word_lib/
+/webui/edition.txt
+/webui/tests/tmp*/
+/models/
+/llama.cpp/
+/.download/
+/tools/
+/python/
+/.papermt-edition
+/setup/ready.*
+/setup/ocr-q4.sha256
+*.sqlite*
+*.db
+*.log
+*.gguf
+*.safetensors
+*.env
+.env.*
+*.pem
+*.key
+*.pfx
+
+# Build and development
+/dist/
+/build/
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
