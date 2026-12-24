@@ -39,42 +39,48 @@
     "url": "https://huggingface.co/PaddlePaddle/PP-DocLayoutV4/resolve/d77d29861881a39d6ca2585a586c34d8e0caffb1/inference.json",
     "size": 1277796,
     "sha256": "9c4cdcecfee996d8c3f209b896ed10171e5e82821e8de5fdeecdef8769a3793b",
-    "label": "版面分析模型"
+    "label": "版面分析模型",
+    "modelscope": "https://www.modelscope.cn/models/PaddlePaddle/PP-DocLayoutV4/resolve/5268ee9d77c6f938e8ae8676d357489d64ff014c/inference.json"
   },
   "inference.pdiparams": {
     "name": "inference.pdiparams",
     "url": "https://huggingface.co/PaddlePaddle/PP-DocLayoutV4/resolve/d77d29861881a39d6ca2585a586c34d8e0caffb1/inference.pdiparams",
     "size": 135557882,
     "sha256": "7d05848c1c8639b11c550b3579c46050079489d1dceb236e84c373ba29cbcc8b",
-    "label": "版面分析模型"
+    "label": "版面分析模型",
+    "modelscope": "https://www.modelscope.cn/models/PaddlePaddle/PP-DocLayoutV4/resolve/5268ee9d77c6f938e8ae8676d357489d64ff014c/inference.pdiparams"
   },
   "inference.yml": {
     "name": "inference.yml",
     "url": "https://huggingface.co/PaddlePaddle/PP-DocLayoutV4/resolve/d77d29861881a39d6ca2585a586c34d8e0caffb1/inference.yml",
     "size": 1482,
     "sha256": "12073ce49d0f7c96fc5ad5ebda2098267913b6b4a21fe453a9085765034ee408",
-    "label": "版面分析模型"
+    "label": "版面分析模型",
+    "modelscope": "https://www.modelscope.cn/models/PaddlePaddle/PP-DocLayoutV4/resolve/5268ee9d77c6f938e8ae8676d357489d64ff014c/inference.yml"
   },
   "hy": {
     "name": "Hy-MT3-1.8B-Q4_K_M.gguf",
     "url": "https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/02969629feae5b30a9c084179517a5de188f8862/Hy-MT3-1.8B-Q4_K_M.gguf",
     "size": 1348432160,
     "sha256": "bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942",
-    "label": "Hy-MT3 翻译模型"
+    "label": "Hy-MT3 翻译模型",
+    "modelscope": "https://www.modelscope.cn/models/Tencent-Hunyuan/Hy-MT3-1.8B-GGUF/resolve/d90a5d2b61c8598c9cc313464bd74930f526fb2b/Hy-MT3-1.8B-Q4_K_M.gguf"
   },
   "vision": {
     "name": "PaddleOCR-VL-1.8-GGUF-mmproj.gguf",
     "url": "https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.8-GGUF/resolve/160d75aebaf1c56c6bd3b8b195e14d2a2b9b52a2/PaddleOCR-VL-1.8-GGUF-mmproj.gguf",
     "size": 881770560,
     "sha256": "7562bdda11508e21e988791409a01b2e65a7e7dd97d8ecd5baec475ec76ab567",
-    "label": "视觉投影模型"
+    "label": "视觉投影模型",
+    "modelscope": "https://www.modelscope.cn/models/PaddlePaddle/PaddleOCR-VL-1.8-GGUF/resolve/c4d04eb93b9ddd7f36bac9343710b4419affeb23/PaddleOCR-VL-1.8-GGUF-mmproj.gguf"
   },
   "ocr": {
     "name": "PaddleOCR-VL-1.8-GGUF.gguf",
     "url": "https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.8-GGUF/resolve/160d75aebaf1c56c6bd3b8b195e14d2a2b9b52a2/PaddleOCR-VL-1.8-GGUF.gguf",
     "size": 935768736,
     "sha256": "01583c92c074f87c87b6b79f40097848fdc79c752eb312dd77dfed4af61414ac",
-    "label": "PaddleOCR-VL 语言模型"
+    "label": "PaddleOCR-VL 语言模型",
+    "modelscope": "https://www.modelscope.cn/models/PaddlePaddle/PaddleOCR-VL-1.8-GGUF/resolve/c4d04eb93b9ddd7f36bac9343710b4419affeb23/PaddleOCR-VL-1.8-GGUF.gguf"
   },
   "post": {
     "name": "post.tar.gz",
