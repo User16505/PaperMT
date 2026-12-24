@@ -26,7 +26,7 @@ Hybrid 用 CPU 识别论文，用显卡翻译。GT 1030 2 GB 的实测翻译速�
 
 | 安装程序 | 适合的电脑 | 版面分析 | 文字、公式和表格识别 | 翻译 |
 | --- | --- | --- | --- | --- |
-| [Hybrid](https://github.com/User16505/PaperMT/releases/download/v1.0.0-Beta/PaperMT-Hybrid-Windows-x64.exe) | 优先推荐给支持 Vulkan 的核显轻薄本和小显存显卡，例如 GT 1030 2 GB | CPU | CPU | Vulkan |
+| [Hybrid](https://github.com/User16505/PaperMT/releases/download/v1.0.0-Beta/PaperMT-Hybrid-Windows-x64.exe) | 优先推荐给支持 Vulkan 的核显轻薄本和小显存显卡，例如 GT 1030 或 7840HS | CPU | CPU | Vulkan |
 | [Vulkan](https://github.com/User16505/PaperMT/releases/download/v1.0.0-Beta/PaperMT-Vulkan-Windows-x64.exe) | 驱动支持 Vulkan 的 AMD、Intel 或 NVIDIA 显卡，建议独立显存 8 GB 起 | CPU | Vulkan | Vulkan |
 | [CUDA](https://github.com/User16505/PaperMT/releases/download/v1.0.0-Beta/PaperMT-CUDA-Windows-x64.exe) | 适配 CUDA 12.9 的 NVIDIA 显卡和驱动，建议独立显存 12 GB 起 | Paddle GPU | CUDA | CUDA |
 | [CPU](https://github.com/User16505/PaperMT/releases/download/v1.0.0-Beta/PaperMT-CPU-Windows-x64.exe) | 仅适合核显非常弱或无法使用 Vulkan 的设备 | CPU | CPU | CPU |
