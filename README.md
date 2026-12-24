@@ -14,7 +14,7 @@ PaperMT 基于 [PaddleOCR-VL 1.8](https://huggingface.co/PaddlePaddle/PaddleOCR-
 
 **不建议使用纯 CPU 版。** 即使没有独立显卡，也请优先选择 Hybrid。只有核显性能非常弱，或显卡无法使用 Vulkan 时，才建议选择纯 CPU 版。
 
-Hybrid 用 CPU 识别论文，用显卡翻译。GT 1030 2 GB 的实测翻译速度约为每分钟 1,000 字。搭载 Ryzen 7 7840HS 的战 99 在测试中使用 Hybrid 约为 35 tokens/s，纯 CPU 约为 6 tokens/s。两项测试的计量单位不同，速度也会随文本、驱动和内存配置变化。
+Hybrid 用 CPU 识别论文，用显卡翻译。GT 1030 2 GB 的实测翻译速度约为20 tokens/s。搭载 Ryzen 7 7840HS 的战 99 在测试中使用 Hybrid 约为 35 tokens/s，纯 CPU 约为 6 tokens/s；其中 Hybrid 版翻译一篇18页论文约为15分钟。
 
 导入 PDF 或图片后，可按双栏阅读顺序识别、拼接跨页段落并对照查看原文和译文。修改提示词后可复用识别结果，译文可导出为 PDF、Word、Markdown 或 HTML。
 
