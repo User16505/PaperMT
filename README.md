@@ -2,7 +2,7 @@
 
 <h1 align="center">PaperMT</h1>
 
-<p align="center"><a href="LICENSE">Apache-2.0</a> · <a href="https://github.com/User16505/PaperMT/releases/download/v1.0.0-Beta/PaperMT-1.0.0-Beta-source.zip">下载完整源码</a> · <a href="#从源码构建">从源码构建</a></p>
+<p align="center"><a href="LICENSE">Apache-2.0</a> · <a href="https://github.com/User16505/PaperMT/archive/refs/tags/v1.0.0-Beta.zip">下载完整源码</a> · <a href="#从源码构建">从源码构建</a></p>
 
 **2GB 显存亮机卡与无独显轻薄本也能跑的全离线论文翻译平台**
 
@@ -39,7 +39,7 @@ Hybrid 用 CPU 识别论文，用显卡翻译。GT 1030 2 GB 的实测翻译速�
 
 1. 准备 Windows 10/11 x64，建议至少 16 GB 内存。CPU、Hybrid、Vulkan 建议预留 12 GB，CUDA 建议预留 25 GB。安装最新的显卡驱动，CPU 版无需显卡驱动。PDF 导出需要 Edge 或 Chrome。
 2. 从 [Releases](https://github.com/User16505/PaperMT/releases) 下载所选版本的 EXE。请核对发布页提供的 SHA-256。安装包未做商业代码签名，按本机安全策略运行。
-3. 双击安装程序，选择目录，点击 **开始安装**。首次安装需联网下载数 GB 文件。模型默认优先从 ModelScope（魔搭）下载，失败后切换至 Hugging Face，也可手动指定来源。运行库和后处理文件仍需访问 GitHub、PyPI 和飞桨等服务。安装中可以点击 **停止安装**。无需自己安装 Python、下载权重或运行量化命令。下载失败可用同一安装包、同一目录重试。
+3. 双击安装程序，选择目录，点击 **开始安装**。首次安装需联网下载数 GB 文件。模型默认优先从 ModelScope（魔搭）下载，失败后切换至 Hugging Face，也可手动指定来源。运行库和后处理文件仍需访问 GitHub、PyPI 和飞桨等服务。下载模型时会同步检查运行环境。首次加载 PaddlePaddle 和 PaddleOCR 可能需要一些时间，可在安装目录的 install.log 查看分项耗时。安装中可以点击 **停止安装**。无需自己安装 Python、下载权重或运行量化命令。下载失败可用同一安装包、同一目录重试。
 4. 双击桌面快捷方式或安装目录中的 **PaperMT.cmd**，在浏览器打开 [本机工作台](http://127.0.0.1:8918/)。安装完成后识别和翻译可离线运行，论文由本机处理。
 5. 拖入 PDF，选择学科并点 **翻译**。在 **设置 → 运行状态** 查看版本、引擎和模型状态。
 
@@ -65,7 +65,7 @@ PaperMT 的工作台、前端和安装器源码采用 [Apache License 2.0](LICEN
 
 ## 从源码构建
 
-可以克隆本仓库或下载 [1.0.0-Beta 完整源码](https://github.com/User16505/PaperMT/releases/download/v1.0.0-Beta/PaperMT-1.0.0-Beta-source.zip)。该版本最初的 Git 标签早于源码公开时间，GitHub 发布页自动生成的两个 Source code 文件只包含当时的发布资料。
+可以克隆本仓库，也可以下载 GitHub 自动生成的 [源码 ZIP](https://github.com/User16505/PaperMT/archive/refs/tags/v1.0.0-Beta.zip) 或 [tar.gz](https://github.com/User16505/PaperMT/archive/refs/tags/v1.0.0-Beta.tar.gz)。解压后进入项目根目录即可构建。
 
 在 Windows x64 上安装 Python 3.13 和 .NET Framework 4.8，打开 PowerShell，进入仓库根目录后运行
 

@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tarfile
 import time
+import threading
 import urllib.request
 import zipfile
 
@@ -28,8 +29,14 @@ FLAVOR = edition.NAME
 NO_WINDOW = subprocess.CREATE_NO_WINDOW
 LOG = HOME / "install.log"
 
+_runtime = None
+
 
 def status(percent, message):
+    if _runtime is not None:
+        detail = _runtime.progress()
+        if detail:
+            message += "  ·  " + detail
     print(f"{int(percent)}|{message}", flush=True)
 
 
@@ -41,6 +48,7 @@ def sha(path):
 def run(args, *, cwd=HOME, env=None, timeout=1800, capture=False):
     with LOG.open("ab") as log:
         log.write(("\n"+str(Path(args[0]).name)+"\n").encode("utf-8"))
+        log.flush()
         proc = subprocess.run([str(p) for p in args],cwd=cwd,env=env,stdin=subprocess.DEVNULL,
                               stdout=subprocess.PIPE if capture else log,stderr=subprocess.STDOUT,
                               timeout=timeout,creationflags=NO_WINDOW)
@@ -225,17 +233,116 @@ def models():
         stamp.write_text(sha(quant),"ascii")
 
 
+def verify_command(mode):
+    return [str(PYTHON), "-I", "-B", "-u", "-X", "utf8", str(SETUP / "verify.py"), mode]
+
+
+def log_event(message):
+    with LOG.open("a", encoding="utf-8") as log:
+        print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {message}", file=log)
+
+
+VERIFY_TIMEOUT = 300
+
+
+class RuntimeCheck:
+    """One isolated interpreter. Importing the SDK needs no model weights."""
+
+    def __init__(self):
+        self.stage = "Python"
+        self.start = time.monotonic()
+        self.proc = subprocess.Popen(
+            verify_command("--runtime"), cwd=HOME, stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+            encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
+        self.reader = threading.Thread(target=self._read, daemon=True)
+        self.reader.start()
+        self.timed_out = False
+        self.timer = threading.Timer(VERIFY_TIMEOUT, self._timeout)
+        self.timer.daemon = True
+        self.timer.start()
+
+    def _timeout(self):
+        if self.proc.poll() is None:
+            self.timed_out = True
+            self.proc.kill()
+
+    def _read(self):
+        with self.proc.stdout as stream:
+            for line in stream:
+                if line.startswith("CHECK|"):
+                    self.stage = line.partition("|")[2].strip()
+                log_event(line.rstrip())
+
+    def progress(self):
+        elapsed = time.monotonic() - self.start
+        code = self.proc.poll()
+        if code is not None:
+            self.reader.join()
+            if self.timed_out:
+                raise RuntimeError(f"{self.stage} 检查超时，详情见 install.log")
+            if code:
+                raise RuntimeError(f"{self.stage} 检查失败（退出码 {code}），详情见 install.log")
+            return ""
+        return f"正在检查 {self.stage}（环境检查已用 {int(elapsed)} 秒）"
+
+    def close(self):
+        self.timer.cancel()
+        self.timer.join()
+        if self.proc.poll() is None:
+            self.proc.kill()
+        self.proc.wait()
+        self.reader.join()
+
+
+def prepare_models():
+    global _runtime
+    started = time.monotonic()
+    log_event("开始并行检查运行环境和准备模型")
+    check = RuntimeCheck()
+    try:
+        _runtime = check
+        status(37, "准备模型")
+        models()
+        ready = time.monotonic()
+        log_event(f"模型准备完成 {ready-started:.3f}s")
+        _runtime = None
+        while message := check.progress():
+            status(95, message)
+            try:
+                check.proc.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                pass
+        log_event(f"等待环境检查额外用时 {time.monotonic()-ready:.3f}s")
+    finally:
+        _runtime = None
+        check.close()
+    status(97, "检查模型路径与文件头")
+    try:
+        run(verify_command("--paths"), cwd=HOME, timeout=300)
+    except (RuntimeError, subprocess.TimeoutExpired) as exc:
+        raise RuntimeError("模型路径或文件检查失败，详情见 install.log") from exc
+    log_event(f"模型与环境检查共用时 {time.monotonic()-started:.3f}s")
+
+
 def main():
     os.chdir(HOME)
     # Never inherit paths to another installation or its personal library.
     for name in ("PAPERMT_LLAMA_DIR","PADDLE_WORKBENCH_DATA","PADDLEX_DOC_POSTPROCESS_MODELS"):
         os.environ.pop(name,None)
     CACHE.mkdir(exist_ok=True)
-    engines()
-    packages()
-    models()
-    status(95,"检查运行环境和模型路径")
-    run([PYTHON,"-I","-B","-X","utf8",SETUP/"verify.py"],timeout=300)
+    (SETUP / "ready.txt").unlink(missing_ok=True)
+    log_event(f"开始安装 PaperMT {FLAVOR}")
+    for label, action in (("推理引擎", engines), ("Python 组件", packages)):
+        start = time.monotonic()
+        try:
+            action()
+        except Exception:
+            log_event(f"{label}安装失败 {time.monotonic()-start:.3f}s")
+            raise
+        log_event(f"{label}就绪 {time.monotonic()-start:.3f}s")
+    prepare_models()
+    status(98,"清理已校验的临时下载文件")
     for item in MANIFEST.values():
         path=CACHE/item["name"]
         if path.is_file() and path.parent==CACHE:
