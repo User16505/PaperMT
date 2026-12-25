@@ -4,7 +4,6 @@ using System.Drawing;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
-using System.Net.Sockets;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -14,8 +13,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("PaperMT @NAME@")]
 [assembly: AssemblyDescription("PaperMT Windows x64 installer")]
 [assembly: AssemblyProduct("PaperMT")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyInformationalVersion("1.0.0-Beta")]
+[assembly: AssemblyVersion("1.0.0.2")]
+[assembly: AssemblyInformationalVersion("1.0.0-Beta.2")]
 
 // Each download, uv run and quantizer belongs to this installation alone.
 // Closing the job also stops grandchildren blocked on network or file IO.
@@ -125,7 +124,7 @@ class Installer : Form {
         line("PaperMT   /   "+Edition,22,19,true).ForeColor=Blue;
         line(Desc,75,10).Height=48;
         line("安装位置",129,10,true).Height=24;
-        location.Text=DefaultPath; location.SetBounds(30,158,434,29);
+        location.Text=PaperMT.InstalledPath() ?? DefaultPath; location.SetBounds(30,158,434,29);
         choose.Text="浏览…"; choose.SetBounds(472,156,86,31);
         choose.Click+=(a,b)=>{ using (var panel=new FolderBrowserDialog()) {
             panel.Description="选择安装目录的上一级文件夹";
@@ -146,7 +145,7 @@ class Installer : Form {
         start.Text="开始安装";start.SetBounds(414,451,144,42);start.FlatStyle=FlatStyle.Flat;
         start.BackColor=Blue;start.ForeColor=Color.White;start.FlatAppearance.BorderSize=0;
         Controls.AddRange(new Control[]{shortcut,open,progress,start});
-        line("v1.0.0-Beta",462,9).Width=108;
+        line("v1.0.0-Beta.2",462,9).Width=112;
         license.Text="开源许可";license.SetBounds(140,453,100,38);
         license.Click+=(a,b)=>showLicense();Controls.Add(license);
         stop.Text="停止安装";stop.SetBounds(276,451,125,42);stop.Enabled=false;
@@ -161,6 +160,8 @@ class Installer : Form {
         string marker=Path.Combine(root,".papermt-edition");
         if(Directory.EnumerateFileSystemEntries(root).Any() && (!File.Exists(marker) || File.ReadAllText(marker)!=Edition))
             throw new Exception("此文件夹已有其他文件，请选择空目录。不会覆盖其他版本或旧工作台。");
+        if(check==null && File.Exists(Path.Combine(root,@"setup\ready.txt")))
+            throw new Exception("解包测试请使用空文件夹。");
         File.WriteAllText(marker,Edition,Utf8);
         string ready=Path.Combine(root,@"setup\ready.txt");
         if(check!=null && File.Exists(ready))File.Delete(ready);
@@ -217,10 +218,7 @@ class Installer : Form {
     }
     void install(string root,Action<int,string> report) {
         if(root.Length>105)throw new Exception("请使用较短的安装路径，以免超过 Windows 路径限制。");
-        using(var client=new TcpClient()) {
-            try{client.Connect("127.0.0.1",8918);}catch(SocketException){}
-            if(client.Connected)throw new Exception("请先退出已运行的 PaperMT 本地服务。安装完成后，同一时间只能运行一个版本。");
-        }
+        PaperMT.CheckStopped();
         checkStop();
         report(1,"正在释放 "+Edition+" 版工作台");unpack(root,checkStop);
         report(3,"下载独立的 Python 3.13 环境");
@@ -234,7 +232,7 @@ class Installer : Form {
         dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
         string link=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"PaperMT "+Edition+".lnk");
         dynamic sc=shell.CreateShortcut(link);
-        sc.TargetPath=Path.Combine(root,"PaperMT.cmd");sc.WorkingDirectory=root;
+        sc.TargetPath=Path.Combine(root,"PaperMT.exe");sc.WorkingDirectory=root;
         sc.IconLocation=Path.Combine(root,@"webui\static\mark.ico");sc.Save();
     }
     void update(int n,string msg) {
@@ -247,6 +245,42 @@ class Installer : Form {
         start.Text=stopped?"继续安装":"重试";
         status.Text=stopped?"安装已停止。已保留下载进度和文档，可在原位置继续安装，或关闭窗口。":why;
     }
+    // Share the installation checks and mutex between WinForms and WinGet.
+    void installEdition(string root,Action<int,string> report) {
+        using(var guard=PaperMT.InstallLock(Edition)){
+            string existing=PaperMT.InstalledPath();
+            if(existing!=null && !String.Equals(existing,root,StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("此版本已安装在 "+existing+"。请在原目录更新，或卸载后更换目录。");
+            try{
+                install(root,report);
+                checkStop();
+                PaperMT.Register(root);
+            }finally{
+                guard.ReleaseMutex();
+            }
+        }
+    }
+
+    static int unattended() {
+        string root=DefaultPath;
+        string phase="检查安装位置";
+        try{
+            root=PaperMT.InstalledPath() ?? root;
+            using(var ui=new Installer()){
+                ui.provider="auto";
+                ui.installEdition(root,(n,msg)=>{phase=msg;});
+            }
+            return 0;
+        }catch(Exception ex){
+            try{
+                if(Directory.Exists(root) && File.ReadAllText(Path.Combine(root,".papermt-edition"))==Edition)
+                    File.AppendAllText(Path.Combine(root,"install.log"),
+                        DateTime.Now.ToString("s")+" "+phase+" "+ex.Message+Environment.NewLine,Utf8);
+            }catch(IOException){}catch(UnauthorizedAccessException){}
+            return ex is PaperMT.Busy ? 1618 : 1;
+        }
+    }
+
     void begin(){
         if(active)return;
         if(pending!=null){Close();return;}
@@ -259,15 +293,7 @@ class Installer : Form {
         start.Text="正在安装";
         var t=new Thread(()=>{
             try{
-                string mutexName;
-                using(var hash=System.Security.Cryptography.SHA256.Create()){
-                    mutexName="Local\\PaperMT-install-"+BitConverter.ToString(hash.ComputeHash(Utf8.GetBytes(root.TrimEnd('\\').ToUpperInvariant())));
-                }
-                using(var guard=new Mutex(false,mutexName)){
-                    try{if(!guard.WaitOne(0))throw new Exception("此位置正在安装，请先停止另一个安装任务。");}
-                    catch(AbandonedMutexException){}
-                    try{install(root,update);}finally{guard.ReleaseMutex();}
-                }
+                installEdition(root,update);
                 BeginInvoke(new Action(()=>{
                     if(cancelled){finishStopped("");return;}
                     stop.Enabled=active=false;start.Enabled=true;start.Text="完成";pending=root;
@@ -290,6 +316,10 @@ class Installer : Form {
             try{unpack(args[1]);return 0;}catch{return 1;}
         }
         Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
-        Application.Run(new Installer());return 0;
+        if(args.Length==1 && (args[0]=="--silent" || args[0]=="--silent-with-progress"))
+            return unattended();
+        if(args.Length!=0)return 87;
+        try{Application.Run(new Installer());return 0;}
+        catch(Exception e){MessageBox.Show(e.Message,"PaperMT");return 1;}
     }
 }

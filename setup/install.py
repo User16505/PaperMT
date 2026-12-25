@@ -95,7 +95,7 @@ def fetch(key, low, high, dest=None):
             status(low+(high-low)*previous/total, "正在连接 "+caption)
             if not address.startswith("https://"):
                 raise ValueError("下载地址必须为 HTTPS")
-            headers = {"User-Agent":"PaperMT-Windows-Setup/1.0.0-Beta","Accept-Encoding":"identity"}
+            headers = {"User-Agent":"PaperMT-Windows-Setup/1.0.0-Beta.2","Accept-Encoding":"identity"}
             if previous:
                 headers["Range"] = f"bytes={previous}-"
             req = urllib.request.Request(address,headers=headers)

@@ -57,6 +57,15 @@ def build():
         for name,(desc,space) in FLAVORS.items():
             prog=temp/"Installer.cs"
             prog.write_text(template.replace("@NAME@",name).replace("@DESC@",desc).replace("@SPACE@",space),encoding="utf-8-sig")
+            app=temp/"PaperMT.exe"
+            manager=temp/"Manager.cs"
+            manager.write_text((SETUP/"Manager.cs").read_text("utf8").replace("@NAME@", name)
+                               .replace("@FILES@", ", ".join(json.dumps(f.name) for f in sorted(paths)
+                                                             if f.parent == web)),
+                               encoding="utf-8-sig")
+            shared=["/nologo","/optimize+","/platform:x64","/target:winexe",
+                    "/r:Microsoft.CSharp.dll","/win32icon:"+str(web/"static/mark.ico")]
+            subprocess.run([str(csc),*shared,"/main:PaperMT","/out:"+str(app),str(manager)],check=True)
             payload=temp/"app.zip"
             lock=SETUP/("cuda.lock" if name=="CUDA" else "cpu.lock")
             with zipfile.ZipFile(payload,"w",zipfile.ZIP_DEFLATED,compresslevel=6) as z:
@@ -67,13 +76,12 @@ def build():
                         z.writestr("PaperMT.cmd",launcher)
                     elif f.is_file():
                         z.write(f,f.relative_to(ROOT).as_posix())
+                z.write(app,"PaperMT.exe")
                 z.writestr("webui/edition.txt",name+"\n")
                 z.writestr("tools/uv.exe",uv)
             exe=OUT/f"PaperMT-{name}-Windows-x64.exe"
-            subprocess.run([str(csc),"/nologo","/optimize+","/platform:x64","/target:winexe",
-                            "/r:System.IO.Compression.dll","/r:Microsoft.CSharp.dll",
-                            "/win32icon:"+str(web/"static/mark.ico"),"/resource:"+str(payload)+",app.zip",
-                            "/out:"+str(exe),str(prog)],check=True)
+            subprocess.run([str(csc),*shared,"/main:Installer","/r:System.IO.Compression.dll",
+                            "/resource:"+str(payload)+",app.zip","/out:"+str(exe),str(prog),str(manager)],check=True)
             output.append(hash_file(exe)+"  "+exe.name)
             print(output[-1],flush=True)
         output.append(hash_file(patch)+"  "+patch.name)

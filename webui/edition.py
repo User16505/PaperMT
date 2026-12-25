@@ -2,7 +2,7 @@
 from pathlib import Path
 import os
 
-VERSION = "1.0.0-Beta"
+VERSION = "1.0.0-Beta.2"
 ROOT = Path(__file__).resolve().parent
 TAG = ROOT / "edition.txt"
 NAME = TAG.read_text("utf-8").strip() if TAG.exists() else "Hybrid"
