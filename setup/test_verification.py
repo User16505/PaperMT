@@ -32,6 +32,17 @@ class VerificationTests(unittest.TestCase):
             PYTHON=Path(sys.executable), LOG=self.log, MANIFEST={},
             engines=lambda: None, packages=lambda: None, models=lambda: None))
 
+    def test_workbench_installs_without_inference_dependencies(self):
+        self.worker.write_text("import sys\nassert sys.argv[1:] == ['--runtime']\n", encoding="utf8")
+        def unexpected(*args, **kwargs):
+            self.fail("Workbench requested a model, engine or model validation")
+        with patch.multiple(install, FLAVOR="Workbench", engines=unexpected, fetch=unexpected,
+                            models=unexpected, prepare_models=unexpected):
+            install.main()
+        self.assertEqual(self.ready.read_text("utf8"), "Workbench")
+        for name in ("llama.cpp", "models"):
+            self.assertFalse((self.root / name).exists())
+
     def test_concurrent_then_paths(self):
         self.worker.write_text("""
 from pathlib import Path

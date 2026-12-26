@@ -78,6 +78,8 @@ function initSubjectMenu(){
 }
 function reflectPreferences(prefs){
   paperPrefs=prefs;
+  if(!$('path-ocr_server'))initPathFields(prefs);
+  $('configureLocal').hidden=!('ocr_python' in prefs.paths)||!Object.keys(prefs.issues).length;
   setAutoSave(prefs.auto_save!==false);
   appearance(prefs.theme,true);
   paintSubjectMenu(prefs);
@@ -220,14 +222,30 @@ async function savePreferences(){
     $('prefError').textContent=e.message;$('prefError').hidden=false;
   }finally{$('prefSave').disabled=false}
 }
-function initPaperMT(){
+function initPathFields(prefs){
+  if('ocr_python' in prefs.paths){
+    Object.assign(pathLabels,{ocr_python:'OCR Python',postprocess:'跨页目录（可选）',
+      ocr_backend:'OCR 后端',translation_backend:'翻译后端'});
+    $('engineHelp').textContent='本版不下载引擎和模型。请指定安装了 PaddleOCR 的 python.exe、PP-DocLayoutV4 目录和本地模型。跨页目录需包含 bundle.json。下方后端仅控制 llama.cpp，版面分析使用 CPU。';
+  }
   for(const [k,title] of Object.entries(pathLabels)){
     const label=make('label','prefPath');
-    const input=make('input','');input.type='text';input.spellcheck=false;input.id='path-'+k;
+    const backend=k.endsWith('_backend');
+    const input=make(backend?'select':'input','');input.id='path-'+k;
+    if(backend){
+      for(const name of ['CPU','Vulkan','CUDA'])input.add(new Option(name,name.toLowerCase()));
+    }else{
+      input.type='text';input.spellcheck=false;
+      if(k==='ocr_python')input.placeholder='已安装 PaddleOCR 的 python.exe';
+      if(k==='postprocess')input.placeholder='包含 bundle.json 的目录';
+    }
     const error=make('small','error');error.id='msg-'+k;
     label.append(make('span','',title),input,error);
     $('pathInputs').append(label);
   }
+}
+function initPaperMT(){
+  $('configureLocal').onclick=ui(()=>openPreferences('engines'));
   for(const btn of document.querySelectorAll('[data-section]'))btn.onclick=()=>showPreferences(btn.dataset.section);
   for(const btn of $('appearances').children)btn.onclick=()=>appearance(btn.dataset.color);
   appearance(document.documentElement.dataset.mode);
@@ -258,9 +276,13 @@ function initPaperMT(){
   $('fillPaths').onclick=()=>{
     const dir=$('engineRoot').value.trim().replace(/^"|"$/g,'').replace(/[\\/]+$/,'');
     if(!dir){$('engineRoot').focus();return}
-    const values={layout:$('path-layout').value};
+    const values=Object.fromEntries(Object.keys(pathLabels).map(k=>[k,$('path-'+k).value]));
     for(const [key,original] of Object.entries(paperPrefs.defaults)){
-      if(key!=='layout')values[key]=dir+'\\'+original.split(/[\\/]/).slice(-2).join('\\');
+      if(key.endsWith('_server')||key.endsWith('_model')||key==='vision'){
+        const tail=original.split(/[\\/]/).slice(-2);
+        if(key.endsWith('_server'))tail[0]=values[key.replace('_server','_backend')]||tail[0];
+        values[key]=dir+'\\'+tail.join('\\');
+      }
     }
     displayPaths(values);
   };

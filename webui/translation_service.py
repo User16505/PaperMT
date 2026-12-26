@@ -76,7 +76,7 @@ def _spawn():
     command = [
         str(SERVER), "-m", str(WEIGHTS), "--alias", MODEL,
         "--host", HOST, "--port", str(PORT), "--ctx-size", str(CONTEXT),
-        "--parallel", "1", *edition.arguments(edition.TRANSLATION), "--threads", "4",
+        "--parallel", "1", *edition.arguments(settings_store.get().get("translation_backend",edition.TRANSLATION)), "--threads", "4",
         "--threads-batch", "16", "--cache-type-k", "q4_0", "--cache-type-v", "q4_0",
         "--flash-attn", "on", "--temp", "0", "--offline",
         "--sleep-idle-seconds", str(SLEEP_SECONDS),
@@ -153,6 +153,8 @@ class TranslationService:
             self._lock.release()
 
     def start(self):
+        if edition.NAME=="Workbench" and (not SERVER.is_file() or not WEIGHTS.is_file()):
+            return
         def warm():
             try:
                 self.ensure()

@@ -54,6 +54,7 @@
       <img src="/static/drop.svg" width="178" height="128" alt="">
       <h1>拖入论文 PDF 或图片</h1>
       <p>用 PaddleOCR 整页识别论文，再逐页翻译。也可以粘贴图片。</p>
+      <button class="outline" id="configureLocal" hidden>首次使用 · 配置本地引擎</button>
       <button class="primary" data-pick><span data-icon="upload"></span>选择文件</button>
       <button class="text" id="example">载入示例论文<span data-icon="next"></span></button>
       <small>支持 PDF、JPG、PNG、WebP、BMP、TIFF，每个文件最多 128 MB</small>
@@ -266,7 +267,7 @@
   </section>
   <section id="engines" hidden>
     <div class="prefRow"><h3>引擎与模型位置</h3><button id="resetPaths" class="text">恢复默认路径</button></div>
-    <p>填写本机绝对路径。使用相同目录结构时，指定 llama.cpp 文件夹即可自动填入五项路径。</p>
+    <p id="engineHelp">填写本机绝对路径。使用相同目录结构时，指定 llama.cpp 文件夹即可自动填入五项路径。</p>
     <div class="prefRow"><input type="text" id="engineRoot" aria-label="llama.cpp 根目录" placeholder="例如 D:\PaperMT\Hybrid\llama.cpp"><button id="fillPaths" class="outline">填入路径</button></div>
     <div id="pathInputs"></div>
     <p>使用可信的本机 llama-server.exe。识别使用 PaddleOCR-VL 1.8，翻译使用 8K Hy-MT3。保存路径后，相关引擎会重新加载。</p>

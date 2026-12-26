@@ -20,6 +20,11 @@ DEFAULTS = {
     "translation_model": str(BASE / "models" / "Hy-MT3-1.8B-Q4_K_M.gguf"),
 }
 LABELS = dict(zip(DEFAULTS, ("识别引擎", "识别模型", "视觉投影模型", "版面模型目录", "翻译引擎", "翻译模型")))
+if edition.NAME == "Workbench":
+    DEFAULTS.update(ocr_backend="cpu", translation_backend="cpu",
+                    ocr_python="", postprocess="")
+    LABELS.update(ocr_backend="OCR 后端", translation_backend="翻译后端",
+                  ocr_python="PaddleOCR Python 环境", postprocess="跨页后处理目录")
 _lock = threading.RLock()
 
 
@@ -38,20 +43,34 @@ def get():
                 data["original_prompt"] = data["prompt"]
         if data["discipline"] not in disciplines.PROFILES:
             data["discipline"] = disciplines.DEFAULT
+        if edition.NAME == "Workbench":
+            for name in ("ocr_backend", "translation_backend"):
+                if data[name] not in edition.LABELS:
+                    data[name] = DEFAULTS[name]
         data["prompt"] = data["profiles"].get(data["discipline"], {}).get("prompt", "")
         return data
 
 
 def verify(key, value):
+    if key.endswith("_backend"):
+        return "" if value in edition.LABELS else "请选择 CPU、Vulkan 或 CUDA"
+    if key=="postprocess" and not value:
+        return ""
+    if key=="ocr_python" and not value:
+        return "请选择装有 PaddleOCR 的 python.exe"
     p = Path(value)
     if not p.is_absolute() or str(p).startswith("\\\\") or '"' in value:
         return "请填写本机绝对路径"
+    if key == "postprocess":
+        return "" if (p/"bundle.json").is_file() else "请选择包含 bundle.json 的目录"
     if key == "layout":
         if not all((p / n).is_file() for n in ("inference.pdiparams", "inference.json", "inference.yml")):
             return "缺少 PP-DocLayoutV4 模型文件"
         return ""
     if not p.is_file():
         return "文件不存在"
+    if key == "ocr_python":
+        return "" if p.name.lower()=="python.exe" else "请选择 python.exe"
     if key.endswith("_server"):
         if p.name.lower() != "llama-server.exe":
             return "请选择 llama-server.exe"

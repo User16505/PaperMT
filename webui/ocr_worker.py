@@ -24,6 +24,8 @@ import layout_postprocess
 import settings_store
 import edition
 config = settings_store.get()
+if config.get("postprocess"):
+    os.environ["PADDLEX_DOC_POSTPROCESS_MODELS"] = config["postprocess"]
 SERVER = Path(config["ocr_server"])
 MODEL = Path(config["ocr_model"])
 VISION = Path(config["vision"])
@@ -46,7 +48,7 @@ def start_server():
         [
             str(SERVER), "-m", str(MODEL), "--mmproj", str(VISION),
             "--alias", "PaddleOCR-VL-1.8-0.9B", "--host", HOST, "--port", str(port),
-            "--ctx-size", "65536", "--parallel", "4", *edition.arguments(edition.OCR, visual=True),
+            "--ctx-size", "65536", "--parallel", "4", *edition.arguments(config.get("ocr_backend",edition.OCR), visual=True),
             "--threads", "16", "--threads-batch", "16", "--temp", "0",
             "--offline", "--no-webui",
         ],

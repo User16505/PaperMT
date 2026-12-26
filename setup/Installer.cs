@@ -131,11 +131,13 @@ class Installer : Form {
             if(panel.ShowDialog()==DialogResult.OK)location.Text=Path.Combine(panel.SelectedPath,"PaperMT",Edition);
         }};
         Controls.AddRange(new Control[]{location,choose});
-        line("模型下载源",205,10,true).Height=26;
+        bool standalone=Edition.Equals("Workbench");
+        line(standalone?"自备引擎和模型，请在「设置 → 本地引擎」中配置。":"模型下载源",205,10,true).Height=26;
         source.DropDownStyle=ComboBoxStyle.DropDownList;
         source.Items.AddRange(new object[]{"自动（优先 ModelScope，失败后换源）","仅 ModelScope（魔搭）","仅 Hugging Face"});
         source.SelectedIndex=0;source.SetBounds(150,201,408,30);Controls.Add(source);source.BringToFront();
-        line("首次安装需联网，另需访问 GitHub、PyPI 和飞桨。请预留 "+Space+" 空间。",243,9).Height=29;
+        source.Visible=!standalone;
+        line((standalone?"首次安装需联网下载 Python 和文档组件。":"首次安装需联网，另需访问 GitHub、PyPI 和飞桨。")+"请预留 "+Space+" 空间。",243,9).Height=29;
         shortcut.Text="创建桌面快捷方式"; open.Text="安装完成后打开工作台";
         shortcut.SetBounds(30,280,180,28);open.SetBounds(222,280,234,28);
         shortcut.Checked=open.Checked=true;

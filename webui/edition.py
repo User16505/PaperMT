@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parent
 TAG = ROOT / "edition.txt"
 NAME = TAG.read_text("utf-8").strip() if TAG.exists() else "Hybrid"
 BACKENDS = {
+    "Workbench": ("cpu", "cpu", "cpu"),
     "CPU": ("cpu", "cpu", "cpu"),
     "Hybrid": ("cpu", "vulkan", "cpu"),
     "Vulkan": ("vulkan", "vulkan", "cpu"),
@@ -17,6 +18,8 @@ if NAME not in BACKENDS:
 OCR, TRANSLATION, LAYOUT = BACKENDS[NAME]
 LABELS = {"cpu":"CPU", "vulkan":"Vulkan", "cuda":"CUDA"}
 MODEL = "Hy-MT3-Q4-" + LABELS[TRANSLATION] + "-KV4-8K"
+if NAME == "Workbench":
+    MODEL = "Hy-MT3-Workbench-8K"
 POST = "cuda:0" if LAYOUT != "cpu" else "cpu"
 _handles = []
 
@@ -51,5 +54,10 @@ def arguments(backend, *, visual=False):
 
 
 def info():
-    return {"version":VERSION,"name":NAME,"ocr":LABELS[OCR],"translation":LABELS[TRANSLATION],
+    ocr, translation = OCR, TRANSLATION
+    if NAME == "Workbench":
+        import settings_store
+        settings = settings_store.get()
+        ocr, translation = settings["ocr_backend"], settings["translation_backend"]
+    return {"version":VERSION,"name":NAME,"ocr":LABELS[ocr],"translation":LABELS[translation],
             "layout":"CUDA" if LAYOUT != "cpu" else "CPU"}

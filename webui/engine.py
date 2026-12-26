@@ -96,12 +96,21 @@ class OwnedProcess:
 
 class _Session(OwnedProcess):
     def __init__(self):
+        import edition, settings_store
+        python = PYTHON
+        if edition.NAME == "Workbench":
+            config = settings_store.get()
+            for key in ("ocr_python", "ocr_server", "ocr_model", "vision", "layout"):
+                error = settings_store.verify(key, config[key])
+                if error:
+                    raise RuntimeError("请在设置 → 本地引擎配置" + settings_store.LABELS[key] + "。" + error)
+            python = Path(config["ocr_python"])
         self.ready = False
         self.expired = False
         LOG.parent.mkdir(parents=True, exist_ok=True)
         with LOG.open("wb") as log:
             super().__init__(
-                [str(PYTHON), "-I", "-B", "-X", "utf8", "-u", str(ROOT / "ocr_worker.py")],
+                [str(python), "-I", "-B", "-X", "utf8", "-u", str(ROOT / "ocr_worker.py")],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, cwd=ROOT,
             )
 

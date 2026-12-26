@@ -70,6 +70,8 @@
 .prefPath{display:grid;align-items:center;grid-template-columns:112px minmax(0,1fr);font-size:13px}
 .prefPath small{grid-column:2;margin:3px 0 0;font-size:12px}
 .prefPath small:empty{display:none}
+.prefPath select{padding:8px 10px;min-width:0;border:1px solid var(--line);border-radius:7px;background:var(--input);color:var(--dark);font:inherit}
+#configureLocal{margin-bottom:12px}
 #prefError{font-size:13px;padding:10px 24px;background:var(--danger-soft)}
 #report[open]{width:516px;overflow:auto}
 #reportList{margin:0 24px 14px;flex:none}

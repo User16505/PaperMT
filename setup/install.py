@@ -19,7 +19,7 @@ sys.path.insert(0, str(HOME / "webui"))
 import edition
 
 SETUP = HOME / "setup"
-MANIFEST = json.loads((SETUP / "downloads.json").read_text("utf-8"))
+MANIFEST = {} if edition.NAME=="Workbench" else json.loads((SETUP / "downloads.json").read_text("utf-8"))
 CACHE = HOME / ".download"
 BIN = HOME / "llama.cpp"
 WEIGHTS = BIN / "models"
@@ -185,7 +185,7 @@ def engines():
 
 def packages():
     status(25,"安装 Python 组件，首次下载可能需要几分钟")
-    lock=SETUP/"cpu.lock"
+    lock=SETUP/("workbench.lock" if FLAVOR=="Workbench" else "cpu.lock")
     if FLAVOR=="CUDA":
         lock=SETUP/"cuda.lock"
         wheel=fetch("paddle_gpu",25,34)
@@ -333,7 +333,10 @@ def main():
     CACHE.mkdir(exist_ok=True)
     (SETUP / "ready.txt").unlink(missing_ok=True)
     log_event(f"开始安装 PaperMT {FLAVOR}")
-    for label, action in (("推理引擎", engines), ("Python 组件", packages)):
+    actions = [("Python 组件", packages)]
+    if FLAVOR != "Workbench":
+        actions.insert(0, ("推理引擎", engines))
+    for label, action in actions:
         start = time.monotonic()
         try:
             action()
@@ -341,7 +344,11 @@ def main():
             log_event(f"{label}安装失败 {time.monotonic()-start:.3f}s")
             raise
         log_event(f"{label}就绪 {time.monotonic()-start:.3f}s")
-    prepare_models()
+    if FLAVOR == "Workbench":
+        status(85, "检查工作台和文档组件")
+        run(verify_command("--runtime"), timeout=VERIFY_TIMEOUT)
+    else:
+        prepare_models()
     status(98,"清理已校验的临时下载文件")
     for item in MANIFEST.values():
         path=CACHE/item["name"]

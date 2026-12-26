@@ -39,6 +39,9 @@ def runtime():
         import edition
         edition.setup_gpu()
         import app, uvicorn, mistune, docx, pypdfium2
+    if edition.NAME == "Workbench":
+        print(edition.info(), flush=True)
+        return
     with step("PaddlePaddle"):
         import paddle
     with step("PaddleOCR"):
@@ -64,7 +67,8 @@ if __name__ == "__main__":
     os.environ.update(PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK="True", HF_HUB_OFFLINE="1")
     with tempfile.TemporaryDirectory() as tmp:
         os.environ["PADDLE_WORKBENCH_DATA"] = tmp
-        if mode != ["--runtime"]:
+        import edition
+        if edition.NAME != "Workbench" and mode != ["--runtime"]:
             paths()
         if mode != ["--paths"]:
             runtime()

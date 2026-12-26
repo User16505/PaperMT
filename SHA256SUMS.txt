@@ -2,3 +2,4 @@
 627d1dc911177226d58a7220409bc8aee4fd0f6368c756054a0dd6ece0102705  PaperMT-Hybrid-Windows-x64.exe
 3af285f8d07106f98a051efd0758f9a45a7124215315ce05b7188533a0cc18c0  PaperMT-Vulkan-Windows-x64.exe
 89f307e2eb9a561c7f9c1cd19901d95290ecd728cf9d7c775a0a9b7fded80c4c  PaperMT-CUDA-Windows-x64.exe
+ecd970b4c8a3e6ef2478edee4dcd66400b0b2f6342906d95e76e6f752d4b8534  PaperMT-Workbench-Windows-x64.exe

@@ -185,7 +185,27 @@ def test_dirty_colspan_in_nomenclature_table_does_not_abort_postprocess():
     print("PASS dirty colspan/rowspan in Nomenclature tables is skipped without aborting the page")
 
 
+def test_word_external_ocr_environment():
+    from unittest.mock import patch
+    from shutil import copyfile
+    import settings_store
+    root = Path(_TMP.name) / "external ocr"
+    xsl = root / "Lib" / "site-packages" / we._MATH_RESOURCE
+    xsl.parent.mkdir(parents=True, exist_ok=True)
+    copyfile(we.distribution("paddlex").locate_file(we._MATH_RESOURCE), xsl)
+    we._math_transform.cache_clear()
+    try:
+        with patch.object(we, "distribution", side_effect=we.PackageNotFoundError("paddlex")):
+            with patch.object(settings_store, "get", return_value={"ocr_python": ""}):
+                assert "$x=1$" in _docx("Equation $x=1$.").paragraphs[0].text
+            with patch.object(settings_store, "get", return_value={"ocr_python": str(root/"Scripts"/"python.exe")}):
+                assert _oMath_texts(_docx("Equation $x=1$."))
+    finally:
+        we._math_transform.cache_clear()
+
+
 if __name__ == "__main__":
+    test_word_external_ocr_environment()
     test_standalone_inline_promotion_never_swallows_prose()
     test_display_math_delimiter_bars_are_not_treated_as_ocr_noise()
     test_word_currency_is_not_converted_to_equations()

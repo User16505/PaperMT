@@ -99,6 +99,7 @@ internal static class PaperMT {
         CheckStopped();
         // Do not recurse over the application root. Keep webui/data, custom files and external engines.
         foreach(string folder in new[]{".venv","python","llama.cpp","models",".download","tools","setup"}){
+            if(Edition.Equals("Workbench") && (folder=="llama.cpp" || folder=="models"))continue;
             string path=Path.Combine(Root,folder);
             if(Directory.Exists(path))Directory.Delete(path,!IsLink(path));
         }
