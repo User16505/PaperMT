@@ -490,13 +490,17 @@ _PLAIN_PERCENT = re.compile(r"(?:\d+(?:[.,]\d+)?[ \t]*[–—][ \t]*)?[+−-]?(?
 _CITATION = re.compile(r"\[\d+(?:[\d,\s;\-–—]*\d)?\]")
 _UNIT = re.compile(
     r"(?:(?:EUR|USD|CNY)/(?:yr|year|a|h|[kKmMgG]?[wW]h?)"
-    r"|[kMGTμµnm]?(?:Wh?|V(?:A|Ar|ar)?h?|A|Hz|Ω|J|F|H|h|min|sec|rpm|ppm|rad|bar|mol|psi|bits?|bytes?|g|m|s)|%|°C|p\.u\.|USD|EUR|CNY)"
+    r"|[kMGTμµnm]?(?:Wh?|V(?:A|Ar|ar|AR)?h?|A|Hz|Ω|J|F|H|h|min|sec|rpm|ppm|rad|bar|mol|psi|bits?|bytes?|g|m|s)|%|°C|p\.u\.|USD|EUR|CNY)"
     r"(?:/[a-zA-Z]+)?$"
 )
 
 
 def _role(span):
     """Identify only types whose movement can be checked independently."""
+    # MW and MVA without a leading space are still units. Bare MV also
+    # denotes a medium-voltage network, e.g. "MV Oberrhein".
+    if span != "MV" and _UNIT.fullmatch(span.strip()):
+        return "unit"
     if re.fullmatch(r"(?:[A-Z][A-Z0-9-]*(?:/[A-Z0-9]+)?|[A-Z][a-z]{1,3}[A-Z][A-Za-z0-9-]*)s?", span):
         return "abbreviation"
     if _CITATION.fullmatch(span):
@@ -511,8 +515,6 @@ def _role(span):
         if re.search(r"\\(?:leq?|geq?)\b|[<>≤≥]", span):
             return "constraint"
         return "math"
-    if _UNIT.fullmatch(span.strip()):
-        return "unit"
     if (span.startswith(("`", "<code"))
             or re.fullmatch(r"[A-Za-z][A-Za-z0-9_.]*(?:\([^)\n]*\))?", span)):
         return "code"
@@ -552,13 +554,14 @@ _TGT_COND_PRE = re.compile(
     r"(?:[^⟦⟧。！？；]{0,16}|[^⟦⟧。！？；]{0,12}⟦X\d+⟧\s*(?:和|与|及|、|或|到|至)\s*[^⟦⟧。！？；]{0,8})$"
 )
 _TGT_COND_MID = re.compile(
-    r"(?:时|下|处|中|内|上|的|条件|情况|情形|后|前|而言|来说|，|,|都有|均有|均为|成立|则|我们|可|将|使|导致|引起|产生|涉及|"
+    r"(?:时(?!间|刻)|下|处|中|内|上|的|条件|情况|情形|后|前|而言|来说|，|,|都有|均有|均为|成立|则|我们|可|将|使|导致|引起|产生|涉及|"
     r"实现|求解|计算|执行|进行|强制|得到|一同|一起|共同|一并|进入|参与|"
     r"期间|之内|过程|维持|保持|持续|提供|能够)"
 )
 _SRC_MODIFIER = re.compile(
     r"\b(?:near|of|in|on|at|for|from|within|around|below|above|beyond|outside|inside|"
-    r"along|across|between|through|towards?|under|during|throughout|relative to|compared (?:with|to)|"
+    r"along|across|between|through|towards?|under|during|throughout|when|whenever|before|after|once|until|"
+    r"relative to|compared (?:with|to)|"
     r"associated with|corresponding to|depending on|dependent on|caused by|induced by|"
     r"obtained (?:by|from)|defined (?:by|as|in)|evaluated (?:at|via|by|using)|"
     r"concerning|regarding|related to|specific to|pertaining to|with respect to|"
@@ -567,7 +570,7 @@ _SRC_MODIFIER = re.compile(
     re.I,
 )
 _TGT_MOD_MID = re.compile(
-    r"(?:的|附近|处|中|内|上|下|时|之间|对应|相关|所|得到|定义|计算|缩放|产生|引起|"
+    r"(?:的|附近|处|中|内|上|下|时(?!间|刻)|前|后|之间|对应|相关|所|得到|定义|计算|缩放|产生|引起|"
     r"实现|求解|执行|一同|一起|共同|一并|进入|参与|观察到|获得|取得|达到|呈现|出现|表明|显示|"
     r"部署|安装|设置|配置|期间|之内|过程|维持|保持|持续|提供|能够)"
 )
@@ -668,6 +671,40 @@ def _fronted(src_sent, tgt_sent, x, y, *, modifier=True, duration=False, long=Fa
     if _SRC_COORD.fullmatch(between_src) or _TGT_BARE_OP.fullmatch(between_tgt):
         return False
     before_y_tgt = tgt_sent[max(0, ty - 28):ty]
+    if re.search(r"[。！？；;]", between_tgt):
+        return False
+    # A temporal clause needs a temporal cue, not a stray 的 in a reversed
+    # definition. "X when Y ..." may become "Y ...时的 X" or "当 Y ...，X".
+    temporal = re.fullmatch(r"\s*,?\s*(when(?:ever)?|before|after|once|until)\s+(?:the\s+)?", between_src, re.I)
+    if temporal:
+        cue = temporal[1].lower()
+        if cue in ("before", "after"):
+            return bool(re.search(r"前(?!后)" if cue == "before" else r"后(?!续)", between_tgt))
+        return bool(len(between_tgt) <= (200 if long else 80) and (
+            re.search(r"时(?!间|刻)|期间|之际|为止|一旦", between_tgt)
+            or (re.search(r"(?:当|每当|一旦|直到|若|如果)[^⟦。；]{0,10}$", before_y_tgt)
+                and re.search(r"[，,]|则|就", between_tgt))))
+    # Both languages must identify the same role of the moved quantity.
+    if (re.search(r"\bon (?:the )?base\s+$", between_src, re.I)
+            and re.match(r"\s*(?:为|作为)基准", between_tgt)):
+        return True
+    if (re.search(r"\bat (?:an? |the )?(?:annual(?:is|iz)ed )?cost of\s+$", between_src, re.I)
+            and re.search(r"以[^⟦，；。]{0,8}成本\s*$", before_y_tgt)
+            and re.match(r"\s*(?:为代价|增加|引入|获得|新增)", between_tgt)):
+        return True
+    if (re.search(r"\brelative to (?:the )?reference value of\s*[\d.,]+\s*$", between_src, re.I)
+            and re.search(r"(?:相对(?:于)?|与)[^⟦，；。]{0,35}参考值\s*[\d.,]+\s*$", tgt_sent[:ty])
+            and (re.fullmatch(r"\s*[,，]?\s*(?:其)?偏差为\s*", between_tgt)
+                 or (re.fullmatch(r"\s*相比(?:存在|有)\s*", between_tgt)
+                     and re.match(r"\s*的?偏差", tgt_sent[tx + len(x):])))):
+        return True
+    if (re.search(r"\bthrough\b[^;]{0,55}$", between_src, re.I)
+            and _TGT_INSTRUMENT.search(before_y_tgt) and re.match(r"\s*依赖于", between_tgt)):
+        return True
+    if (re.search(r"\bvariables for\s+$", between_src, re.I)
+            and re.search(r"\bonly\b|\balone\b", src_sent[sy + len(y):sy + len(y) + 40], re.I)
+            and re.search(r"仅涉及|仅针对", before_y_tgt) and "超过" in between_tgt):
+        return True
     if _SRC_QUANTIFIER.search(between_src) and _TGT_QUANTIFIER.search(before_y_tgt):
         return True
     if _SRC_CONDITION.search(between_src) and _TGT_COND_PRE.search(before_y_tgt) and _TGT_COND_MID.search(between_tgt):
@@ -690,9 +727,6 @@ _SRC_MEASURE_CMP = re.compile(
     r"\b(?:below|under|less than|lower than|above|over|more than|greater than|"
     r"higher than|at least|at most|exceeding)\s+$", re.I,
 )
-_TGT_MEASURE_CMP = re.compile(
-    r"低于|小于|不足|不到|少于|高于|大于|超过|不低于|不高于|至少|至多|最多|超出"
-)
 
 
 def _measure_fronted(src_sent, tgt_sent, x, y, roles):
@@ -709,10 +743,17 @@ def _measure_fronted(src_sent, tgt_sent, x, y, roles):
         return False
     before_x = src_sent[max(0, sx - 28):sx]
     between_tgt = tgt_sent[ty + len(y):tx]
-    return bool(_SRC_MEASURE_CMP.search(before_x)
-                and len(between_tgt) <= 24
-                and not re.search(r"[。！？；]", between_tgt)
-                and _TGT_MEASURE_CMP.search(between_tgt))
+    cue = _SRC_MEASURE_CMP.search(before_x)
+    if not cue or len(between_tgt) > 24 or re.search(r"[。！？；;]", between_tgt):
+        return False
+    op = cue[0].strip().lower()
+    if op == "at least":
+        return bool(re.search(r"至少|不低于|不少于", between_tgt))
+    if op == "at most":
+        return bool(re.search(r"至多|最多|不高于|不超过", between_tgt))
+    if op in {"below", "under", "less than", "lower than"}:
+        return bool(re.search(r"(?<!不)(?:低于|小于|不足|不到|少于)", between_tgt))
+    return bool(re.search(r"(?<!不)(?:高于|大于|超过|超出)", between_tgt))
 
 
 _RESPECTIVELY_TGT = re.compile(r"分别(?:为|是|对应|依次为)?|依次(?:为|是)")
@@ -877,6 +918,116 @@ def _canonical_equal_markers(source, target, saved):
     return _MARKER.sub(relabel, target)
 
 
+def _marker_pair_order_ok(src_sent, tgt_sent, x, y, roles, saved):
+    """True when an inverted pair (x before y in src, y before x in tgt) is grammatically licensed."""
+    rx, ry = roles[x], roles[y]
+    pair = {rx, ry}
+    gap = src_sent[src_sent.index(x) + len(x):src_sent.index(y)].strip().lower()
+    reverse = tgt_sent[tgt_sent.index(y) + len(y):tgt_sent.index(x)].strip()
+    if re.search(r"[。！？；;]", reverse):
+        return False
+    if rx == "percent" and ry == "abbreviation" and gap in ("higher than the", "lower than the",
+                                                           "higher than", "lower than"):
+        # "18.55% higher than the PV penetration" -> "比 PV 渗透率高 18.55%".
+        prefix = tgt_sent[:tgt_sent.index(y)]
+        direction = "高" if gap.startswith("higher") else "低"
+        return bool(re.search(r"比[^。；，⟦]{0,25}$", prefix)
+                    and len(reverse) < 24 and re.search(rf"{direction}出?了?$", reverse)
+                    and not re.search(r"不|未|没|无", reverse))
+    if pair <= {"math", "abbreviation", "percent"}:
+        if gap in ("exceeds", "is greater than", "is higher than", "is larger than", ">"):
+            return reverse in {"低于", "小于", "<"}
+        if gap in ("is less than", "is lower than", "is smaller than", "<"):
+            return reverse in {"大于", "高于", "超过", ">"}
+    # A trailing citation attached to a measured value often moves
+    # forward to the named location in Chinese:
+    # "59.5 Hz in NPCC [41]" -> "在 NPCC [41] ...为59.5 Hz".
+    # Only the locator's trailing unit may be crossed this way;
+    # citations still may not swap with percentages or each other.
+    if rx == "unit" and ry == "citation":
+        return bool(re.search(r"\b(?:in|at|for|from|within|under|according to)\b", gap)
+                    and re.search(r"在|于|对于|根据|依据", tgt_sent[:tgt_sent.index(y)]))
+    # Abbreviations, costs and bound indices may only move past
+    # another protected value when the source/target direction cues
+    # agree (`_fronted`/`_comparison`). Never whitelist the swap
+    # itself: "DER ... 12.5%" reversed or "cost $100 ... 1.25%"
+    # reversed would silently invert the claim.
+    cost_fronted = "cost" not in pair or ry == "cost"
+    if _respectively_fronted(src_sent, tgt_sent, x, y):
+        return True
+    if _measure_fronted(src_sent, tgt_sent, x, y, roles):
+        return True
+    if _comparative_fronted(src_sent, tgt_sent, x, y):
+        return True
+    if _instrument_fronted(src_sent, tgt_sent, x, y, roles):
+        return True
+    if _factor_fronted(src_sent, tgt_sent, x, y, roles):
+        return True
+    if pair == {"percent"}:
+        # Two percentages may still be a condition moved in front
+        # of the reported value ("from 1.30% ... to 1.71% under 50%
+        # load growth" -> "从 1.30% 增至 50% ... 下的 1.71%"), but
+        # only with the same direction cues as every other fronting.
+        return _fronted(src_sent, tgt_sent, x, y)
+    if pair in ({"cost"}, {"citation"}):
+        return False
+    if "citation" in pair:
+        if _attribution_fronted(src_sent, tgt_sent, x, y):
+            return True
+        return bool(
+            pair <= {"citation", "math", "constraint", "index"}
+            and rx != ry
+            and _fronted(src_sent, tgt_sent, x, y)
+        )
+    if pair in ({"math"}, {"percent", "math"}) and _comparison(src_sent, tgt_sent, x, y, saved):
+        return True
+    long_modifier = ((rx == "abbreviation" and ry in {"unit", "math", "code"})
+                     or (ry == "abbreviation" and rx in {"unit", "math", "code"}))
+    if (pair <= {"math", "constraint", "index", "percent", "unit", "abbreviation", "code", "cost"}
+            and _fronted(src_sent, tgt_sent, x, y, modifier=cost_fronted,
+                         duration=(ry == "unit"), long=long_modifier)):
+        return True
+    return False
+
+
+def _marker_scopes(source):
+    """Keep the independent definitions of a semicolon list in their own scope."""
+    for sentence, _ in _split_en(source):
+        for part, _ in _split_semicolon_clauses(sentence):
+            markers = _MARKER.findall(part)
+            if markers:
+                yield part, markers
+
+
+def _safe_abbreviation_swap(src, tgt, x, y):
+    # Coordinated names and their qualifiers may move together. The endpoints
+    # of a transfer, a comparison, or a definition cannot trade roles.
+    mid = src[src.index(x) + len(x):src.index(y)].strip()
+    rev = tgt[tgt.index(y) + len(y):tgt.index(x)].strip()
+    if re.search(r"[。！？；;]", rev):
+        return False
+    if re.fullmatch(r"(?:to|into|towards?|from|→|->|is|are|means|denotes|represents|"
+                    r"when(?:ever)?|before|after|until|once|exceeds?|[<>≤≥=]|"
+                    r"(?:is\s+)?(?:greater|higher|larger|lower|less|smaller)\s+than)"
+                    r"(?:\s+(?:the|an?|bus|node))?", mid, re.I):
+        return False
+    if re.search(r"\brespectively\b", src, re.I) and _SRC_COORD.fullmatch(mid):
+        return False
+    return not re.fullmatch(r"(?:大于|小于|高于|低于|超过|小于等于|大于等于|[<>≤≥=]|"
+                            r"到|至|流向|转换为|变为|为|是|为时[间刻])", rev)
+
+
+def _definition_markers_ok(source, target):
+    # A marker may drift from the end of one definition to the start of
+    # the next even when the overall sequence has not changed.
+    if not (re.search("[;；]", source) and re.search("[;；]", target)):
+        return True
+    # The same number of semicolons does not prove an alignment when the
+    # translator has merged or split sentences elsewhere in the paragraph.
+    return all(Counter(_MARKER.findall(a)) == Counter(_MARKER.findall(b))
+               for a, b, _ in _aligned_definitions(source, target))
+
+
 def _salvage_markers_ok(source, target, saved):
     """Marker integrity for a rescued translation.
 
@@ -900,9 +1051,15 @@ def _salvage_markers_ok(source, target, saved):
     remove = Counter()
     for marker, count in (expected - actual).items():
         index = int(marker[2:-1])
-        if index >= len(saved) or _role(saved[index]) != "abbreviation":
+        if (index >= len(saved) or _role(saved[index]) != "abbreviation"
+                or _UNIT.fullmatch(saved[index].strip())):
             return False
         if saved[index] not in actual_values:
+            return False
+        # Another sentence's SOC cannot make up for a missing SOC in this
+        # definition. Canonical IDs alone cannot tell which occurrence was lost.
+        if sum(any(int(m[2:-1]) < len(saved) and saved[int(m[2:-1])] == saved[index] for m in ids)
+               for _, ids in _marker_scopes(source)) != 1:
             return False
         remove[marker] = count
     if remove:
@@ -918,36 +1075,54 @@ def _salvage_markers_ok(source, target, saved):
         source_for_order = source
     if _valid_markers(source_for_order, canonical, saved):
         return True
+    if not _definition_markers_ok(source_for_order, canonical):
+        return False
     # The only order relaxation is movement among ordinary abbreviations and
     # citations *within the same aligned sentence*, never across sentences and
-    # never formulas, variables, numbers, units or percentages.
-    source_sentences = [ids for s, _ in _split_en(source_for_order)
-                        if (ids := _MARKER.findall(s))]
-    right = _MARKER.findall(canonical)
+    # never formulas, variables, numbers, units or percentages unless already
+    # licensed by _marker_pair_order_ok within that sentence.
+    source_sentences = _marker_scopes(source_for_order)
+    right_matches = list(_MARKER.finditer(canonical))
+    right = [m.group() for m in right_matches]
     cursor = 0
-    for a in source_sentences:
+    for src_sent, a in source_sentences:
         # Even when Chinese merges several English sentences into one, every
         # original sentence's own marker set must remain contiguous in the
         # same order. A marker may never migrate to a neighbouring sentence.
         b = right[cursor:cursor + len(a)]
         if Counter(a) != Counter(b):
             return False
-        cursor += len(a)
         if a == b:
+            cursor += len(a)
             continue
+        prev_end = right_matches[cursor - 1].end() if cursor > 0 else 0
+        b_start = right_matches[cursor].start()
+        b_end = right_matches[cursor + len(a) - 1].end()
+        next_start = right_matches[cursor + len(a)].start() if cursor + len(a) < len(right_matches) else len(canonical)
+        sent_floor = prev_end
+        for punct in re.finditer(r"[。！？]", canonical[prev_end:b_start]):
+            sent_floor = prev_end + punct.end()
+        nxt_punct = re.search(r"[。！？]", canonical[b_end:next_start])
+        sent_ceil = (b_end + nxt_punct.end()) if nxt_punct else next_start
+        tgt_sent = canonical[sent_floor:sent_ceil]
+        cursor += len(a)
+        roles = {}
+        for marker in a:
+            ix = int(marker[2:-1])
+            roles[marker] = _role(saved[ix]) if ix < len(saved) else ""
         position = {m: i for i, m in enumerate(b)}
         for i, x in enumerate(a):
-            ix = int(x[2:-1])
-            rx = _role(saved[ix]) if ix < len(saved) else ""
+            rx = roles[x]
             for y in a[i + 1:]:
                 if position.get(x, -1) < position.get(y, -1):
                     continue
-                iy = int(y[2:-1])
-                ry = _role(saved[iy]) if iy < len(saved) else ""
-                if rx not in ("abbreviation", "citation") or ry not in ("abbreviation", "citation"):
-                    return False
-                if rx == ry == "citation":
-                    return False
+                ry = roles[y]
+                if (rx in ("abbreviation", "citation") and ry in ("abbreviation", "citation")
+                        and not (rx == ry == "citation") and _safe_abbreviation_swap(src_sent, tgt_sent, x, y)):
+                    continue
+                if len(a) <= 128 and _marker_pair_order_ok(src_sent, tgt_sent, x, y, roles, saved):
+                    continue
+                return False
     return cursor == len(right)
 
 
@@ -959,7 +1134,16 @@ def _salvage_coverage_ok(source, target):
     # characters are present; Latin/Cyrillic/etc. fail the CJK count below.
     if re.search(r"[\u3040-\u30ff\uac00-\ud7af]", plain_target):
         return False
-    words = len(_EN_PROSE_WORD.findall(plain_source))
+    all_words = _EN_PROSE_WORD.findall(plain_source)
+    # Match whole, case-sensitive tokens with multiplicity. A single PVG
+    # cannot earn credit for several missing PVs, or for a substring "PV".
+    preserved = Counter(_EN_PROSE_WORD.findall(plain_target))
+    preserved_acronyms = sum(
+        count for w, count in (Counter(all_words) & preserved).items()
+        if re.fullmatch(r"[A-Z]{2,}s?", w)
+        and w.removesuffix("s") not in _ALLCAPS_WORDS
+    )
+    words = max(1, len(all_words) - preserved_acronyms) if all_words else 0
     cjk = re.findall(r"[\u4e00-\u9fff]", plain_target)
     required = max(2, math.ceil(words * SALVAGE_MIN_CJK_PER_WORD))
     if len(cjk) < required:
@@ -972,32 +1156,73 @@ _TRIVIAL_REPLIES = {
 }
 
 
+_SHORT_TERM = r"(?:[A-Z][A-Z0-9-]+s?|[A-Z][a-z]{1,3}[A-Z][A-Za-z0-9-]*|⟦X\d+⟧)"
+_POLAR_LABEL = re.compile(rf"(?i:(with|without|no))\s+({_SHORT_TERM})")
+_INDEX_LABEL = re.compile(r"(?i:(table|fig\.?|figure))\s+((?=[IVXL])(?:XL|L?X{0,3})(?:IX|IV|V?I{0,3})|\d+)")
+_OF_LABEL = re.compile(rf"(?i:the\s+)?({_SHORT_TERM})\s+of\s+(?i:the\s+)?({_SHORT_TERM})"
+                       rf"(?:\s*/\s*(?:⟦X\d+⟧|[kMGT]?[VAW]h?))?")
+_TOTAL_LABEL = re.compile(rf"(?i:total)\s+({_SHORT_TERM})(?:\s*\(\s*⟦X\d+⟧\s*\))?")
+
+
+def _compact_label_ok(source, target):
+    """Tri-state check for labels where one Chinese character can suffice."""
+    src, dst = (s.strip().strip("*_").strip() for s in (source, target))
+    index = _INDEX_LABEL.fullmatch(src)
+    if index:
+        kind = "表" if index[1].lower() == "table" else "图"
+        return bool(re.fullmatch(rf"{kind}\s*{index[2]}", dst))
+    polar = _POLAR_LABEL.fullmatch(src)
+    if polar and polar[2] not in _ALLCAPS_WORDS:
+        # Check polarity before the generic length threshold. 不含 includes 含.
+        if not _span_pattern(polar[2]).search(dst):
+            return False
+        negative = re.search(r"无|未|不|没|缺少|排除", dst)
+        if negative:
+            return polar[1].lower() != "with"
+        if re.search(r"有|含|带|采用|使用|考虑|引入|配备|配置|安装|接入|启用|加入|存在|配有", dst):
+            return polar[1].lower() == "with"
+        return False
+    relation = _OF_LABEL.fullmatch(src)
+    if relation and not any(term in _ALLCAPS_WORDS for term in relation.groups()):
+        # X of Y -> Y 的 X. One side may be rendered as a full Chinese
+        # expansion, but a connector alone cannot stand in for either noun.
+        if re.findall(r"[\u4e00-\u9fff]", dst) == ["的"]:
+            return bool(re.search(rf"{re.escape(relation[2])}\s*的\s*{re.escape(relation[1])}"
+                                  r"(?![a-zA-Z0-9_])", dst)
+                        and _span_pattern(relation[2]).search(dst))
+        if not any(_span_pattern(term).search(dst) for term in relation.groups()):
+            return False
+    total = _TOTAL_LABEL.fullmatch(src)
+    if total and total[1] not in _ALLCAPS_WORDS:
+        return bool(_span_pattern(total[1]).search(dst) and re.search(r"总|合计|累计|全部", dst))
+    return None
+
+
 def _short_coverage_ok(source, target):
     """Short sentences need real Chinese content, not OK/ellipses/empty filler."""
     plain_source = html.unescape(_MARKER.sub(" ", source))
     plain_target = html.unescape(_MARKER.sub(" ", target))
     if re.search(r"[\u3040-\u30ff\uac00-\ud7af]", plain_target):
         return False
+    label_ok = _compact_label_ok(source, target)
+    if label_ok is not None:
+        return label_ok
     words = len(_EN_PROSE_WORD.findall(plain_source))
     cjk = re.findall(r"[\u4e00-\u9fff]", plain_target)
     required = 1 if words <= 1 else max(2, math.ceil(words * 0.35))
     if len(cjk) < required:
-        # Table column labels "Without QVSC" / "With QVSC" legitimately become
-        # "无QVSC" / "含QVSC": one Chinese function word plus the preserved
-        # acronym is a complete translation of this short technical label.
-        pair = re.fullmatch(r"(?i)(with|without)\s+([A-Z][A-Za-z0-9-]*)", plain_source.strip())
-        if (pair and pair.group(2) in plain_target
-                and re.search(r"有|无|含|带|不含|不带", plain_target)):
+        if (re.fullmatch(rf"({_SHORT_TERM})\s+[pP]-value", source.strip())
+                and re.fullmatch(rf"{re.escape(source.split()[0])}\s+[pP]\s*值", target.strip())):
             return True
         # Proper nouns may stay in Latin script (per user preference). A short
         # phrase such as "GE and Wolfspeed" -> "GE 与 Wolfspeed" only has one
         # Chinese connector; do not reject it as incomplete when every name is
         # preserved verbatim and the only lowercase words are function words.
-        names = re.findall(r"(?<![A-Za-z0-9])[A-Z][A-Za-z0-9/.-]*", plain_source)
+        names = re.findall(r"(?<![A-Za-z0-9])[A-Z][A-Za-z0-9]*(?:[.-][A-Za-z0-9]+)*", plain_source)
         lower_words = re.findall(r"(?<![A-Za-z0-9])[a-z]{2,}(?![A-Za-z0-9])", plain_source)
-        if not (cjk and names and lower_words
+        if not (cjk and cjk[0] in "的与及和或对" and names and lower_words
                 and all(word in _EN_PROSE_FUNCTION for word in lower_words)
-                and all(name in plain_target for name in names)):
+                and not (Counter(names) - Counter(re.findall(r"[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*", plain_target)))):
             return False
     normalized = re.sub(r"[\s。．.!！?？…⋯,，、;；:：\"'“”‘’()（）]+", "", plain_target).lower()
     if words >= 3 and (not normalized or normalized in _TRIVIAL_REPLIES):
@@ -1005,17 +1230,38 @@ def _short_coverage_ok(source, target):
     return True
 
 
+_TECH_LABEL_UNIT_TAIL = re.compile(
+    r"(?:[/(\[（【]\s*(?:p\.?\s*u\.?|pu|per\s+unit|deg|rad|dBm?|rpm|ppm|bps|[kMG]bps|[kMG]?Hz|"
+    r"ms|μs|µs|us|ns|sec|min|hr|yr|[kMGTμµnm]?(?:Wh?|V(?:A|Ar|ar)?h?|A|Ω|J|F|H|Pa|bar|mol|psi|g|m|s))"
+    r"(?:/[A-Za-z0-9.]+)?\s*[)\]）】]?)(?=\s|$|[,;])"
+)
+
+
 def _unchanged_technical_label(source_plain, target_plain_now):
     """An uppercase abbreviation/code label may stay verbatim; prose may not."""
+    if source_plain != target_plain_now:
+        return False
+    # Capitalization and a unit are not evidence that a heading is a name.
+    # Keep brand names and lists of authors. Catch ordinary standalone labels
+    # even if the unit itself has already been hidden behind a marker.
+    core_label = _TECH_LABEL_UNIT_TAIL.sub(" ", source_plain).strip()
+    if (re.fullmatch(r"(?i)(?:power|time|cost|energy|loss|price|value|range|load|speed|gain|error|limit)"
+                     r"[\s.,()\[\]（）]*", core_label)
+            or re.search(r"(?i)\b(?:voltage|current|frequency|capacity|impedance|efficiency|"
+                 r"power flow|active power|reactive power|investment cost|"
+                 r"total|with|without|impact|analysis|results?|method|discussion|"
+                 r"conclusions?|this|that|the|is|are|was|were)\b", source_plain)):
+        return False
     title_label = bool(_EN_TITLE_BLOCK.fullmatch(source_plain)) or bool(re.fullmatch(
         r"[A-Z][A-Za-z0-9-]*[A-Z0-9][A-Za-z0-9-]*\.?", source_plain))
-    labels = re.sub(r"(?<=[A-Za-z])-[a-z]{2,}\b", " ", source_plain)
+    labels = re.sub(r"(?<=[A-Za-z])-[a-z]{2,}\b", " ", core_label)
     labels = re.sub(r"\b([A-Z]{2,})[a-z]{1,5}\b", r"\1", labels)
     names_only = bool(
         re.search(r"[A-Za-z]", labels)
         and not re.search(r"(?<![A-Za-z])[a-z]{2,}(?![A-Za-z])", labels)
-        and not re.fullmatch(r"[A-Z][a-z]{2,}\.?", source_plain))
-    return target_plain_now == source_plain and (title_label or names_only)
+        and not re.fullmatch(r"[A-Z][a-z]{2,}\.?", source_plain)
+        and not re.fullmatch(r"[A-Z][a-z]{2,}\.?", core_label))
+    return title_label or names_only
 
 
 def _relaxed_order_safe(source, target, saved):
@@ -1034,6 +1280,8 @@ def _valid_markers(source, target, saved):
         return False
     target = _canonical_equal_markers(source, target, saved)
     actual = _MARKER.findall(target)
+    if expected and not _definition_markers_ok(source, target):
+        return False
     if expected == actual:
         return True
     if Counter(expected) != Counter(actual):
@@ -1042,7 +1290,12 @@ def _valid_markers(source, target, saved):
     # within the same sentence (even if a long English sentence splits into two
     # Chinese sentences). Never accept cross-sentence jumps or unmotivated swaps
     # of identical-kind values (two prices, two percentages, two citations).
-    left = [(s, ids) for s, _ in _split_en(source) if (ids := _MARKER.findall(s))]
+    left = list(_marker_scopes(source))
+    cursor = 0
+    for _, ids in left:
+        if Counter(actual[cursor:cursor + len(ids)]) != Counter(ids):
+            return False
+        cursor += len(ids)
     right = [(s, ids) for s, _ in _split_zh(target) if (ids := _MARKER.findall(s))]
     paired = _pair_sentences(left, right)
     if paired is None:
@@ -1063,56 +1316,8 @@ def _valid_markers(source, target, saved):
             for y in a[i + 1:]:
                 if positions[x] < positions[y]:
                     continue
-                rx, ry = roles[x], roles[y]
-                pair = {rx, ry}
-                # A trailing citation attached to a measured value often moves
-                # forward to the named location in Chinese:
-                # "59.5 Hz in NPCC [41]" -> "在 NPCC [41] ...为59.5 Hz".
-                # Only the locator's trailing unit may be crossed this way;
-                # citations still may not swap with percentages or each other.
-                if rx == "unit" and ry == "citation":
-                    continue
-                # Abbreviations, costs and bound indices may only move past
-                # another protected value when the source/target direction cues
-                # agree (`_fronted`/`_comparison`). Never whitelist the swap
-                # itself: "DER ... 12.5%" reversed or "cost $100 ... 1.25%"
-                # reversed would silently invert the claim.
-                cost_fronted = "cost" not in pair or ry == "cost"
-                if _respectively_fronted(src_sent, tgt_sent, x, y):
-                    continue
-                if _measure_fronted(src_sent, tgt_sent, x, y, roles):
-                    continue
-                if _comparative_fronted(src_sent, tgt_sent, x, y):
-                    continue
-                if _instrument_fronted(src_sent, tgt_sent, x, y, roles):
-                    continue
-                if _factor_fronted(src_sent, tgt_sent, x, y, roles):
-                    continue
-                if pair == {"percent"}:
-                    # Two percentages may still be a condition moved in front
-                    # of the reported value ("from 1.30% ... to 1.71% under 50%
-                    # load growth" -> "从 1.30% 增至 50% ... 下的 1.71%"), but
-                    # only with the same direction cues as every other fronting.
-                    if _fronted(src_sent, tgt_sent, x, y):
-                        continue
+                if not _marker_pair_order_ok(src_sent, tgt_sent, x, y, roles, saved):
                     return False
-                if pair in ({"cost"}, {"citation"}):
-                    return False
-                if "citation" in pair:
-                    if _attribution_fronted(src_sent, tgt_sent, x, y):
-                        continue
-                    if pair <= {"citation", "math", "constraint", "index"} and rx != ry and _fronted(src_sent, tgt_sent, x, y):
-                        continue
-                    return False
-                if pair in ({"math"}, {"percent", "math"}) and _comparison(src_sent, tgt_sent, x, y, saved):
-                    continue
-                long_modifier = ((rx == "abbreviation" and ry in {"unit", "math", "code"})
-                                 or (ry == "abbreviation" and rx in {"unit", "math", "code"}))
-                if (pair <= {"math", "constraint", "index", "percent", "unit", "abbreviation", "code", "cost"}
-                        and _fronted(src_sent, tgt_sent, x, y, modifier=cost_fronted,
-                                     duration=(ry == "unit"), long=long_modifier)):
-                    continue
-                return False
     return True
 
 
@@ -1303,9 +1508,87 @@ def _try_unmask(source, subset, model, cancel, session):
     if status != "stop" or not output:
         return None
     restored = _reinsert_markers(output.strip(), unmasked_pairs)
+    if restored is None and len(unmasked_pairs) == 1:
+        # Unmasking may yield the correct Chinese expansion instead of the
+        # requested abbreviation. Only restore a unique, document-confirmed
+        # term in an isolated clause, never guess the location of a lost ID.
+        marker, span = unmasked_pairs[0]
+        restored = _recover_expanded_abbreviation(source, output.strip(), marker, span, session)
     if restored is not None and _valid_markers(source, restored, saved):
         return restored
     return None
+
+
+def _recover_expanded_abbreviation(source, target, marker, span, session):
+    if (_role(span) != "abbreviation" or len(_split_en(source)) != 1
+            or len(_split_semicolon_clauses(source)) != 1 or len(_split_zh(target)) != 1
+            or _span_pattern(span).search(target) or marker in target):
+        return None
+    key = re.escape(span.removesuffix("s"))
+    prompt = getattr(session, "prompt", "")
+    # Only use the explicit expansion generated from this paper's glossary.
+    matches = re.findall(rf"^{key} \(([^()\n]+)\) = {key}（([\u4e00-\u9fff]{{3,}})）$", prompt, re.M)
+    if (not matches and key == "EV" and getattr(session, "electrical_rules", False)
+            and re.search(r"^EV = EV \((?i:electric vehicle)\)$", prompt, re.M)):
+        matches = [("electric vehicle", "电动汽车")]
+    if len(matches) != 1:
+        return None
+    full, zh = matches[0]
+    if (target.count(zh) != 1 or full.lower() in source.lower()
+            or zh + "聚合器" in target or re.search(rf"(?<![a-zA-Z]){key}s?(?![a-zA-Z])", target)
+            or sum(1 for m in _MARKER.findall(source) if session.saved[int(m[2:-1])] == span) != 1):
+        return None
+    return target.replace(zh, marker, 1)
+
+
+_SHARD_POSTMOD_FRAG_RE = re.compile(
+    r"(?i)^-?(?:th|st|nd|rd)(?:\s+[A-Za-z][A-Za-z0-9-]*)?$"
+    r"|^(?:of|at|in|on|for|from|by|with|under|over|during|when|whenever|where|before|after|until|once)"
+    r"(?:\s+(?:the|a|an|each|every|all|this|that|these|those|type|types|time|times|"
+    r"bus|buses|node|nodes|branch|branches|line|lines|stage|stages|step|steps|"
+    r"mode|modes|case|cases|level|levels|phase|phases))?$"
+)
+
+
+def _unsafe_for_shard_repair(source):
+    """True when freezing English marker slots in markerless shard splicing would scramble Chinese syntax."""
+    markers = _MARKER.findall(source)
+    if len(markers) >= 6:
+        return True
+    parts = re.split(r"(⟦X\d+⟧)", source)
+    # A trailing object can also be stranded when there is only one marker:
+    # "... the network integrated with EVs" must not become "... 配电网 EVs."
+    if markers and re.search(r"\b(?:integrated|equipped|combined|associated|connected|coupled)"
+                             r"\s+(?:with|to)\s*$", parts[0], re.I):
+        return True
+    for idx in range(2, len(parts) - 2, 2):
+        frag = parts[idx].strip()
+        if frag and (_SHARD_POSTMOD_FRAG_RE.fullmatch(frag) or _SRC_MODIFIER.search(frag)
+                     or _SRC_CONDITION.search(frag) or re.match(r"^-(?:th|st|nd|rd)\b", frag, re.I)
+                     or re.search(r"\bthan\b", frag, re.I)):
+            return True
+    return False
+
+
+def _split_semicolon_clauses(text, *, zh=False):
+    # OCR often omits the post-semicolon space. HTML entities like &lt;
+    # remain part of their cell and cannot split a definition.
+    clauses = []
+    pos = 0
+    for match in re.finditer(r"&(?:[a-zA-Z]\w*|#\d+|#x[\da-fA-F]+);|([;；]\s*)", text):
+        if match[1]:
+            clauses.append((text[pos:match.start()], match[1]))
+            pos = match.end()
+    if pos < len(text):
+        clauses.append((text[pos:], ""))
+    return clauses
+
+
+def _join_semicolon_clause(clause_text, sep, *, is_last=False):
+    cleaned = clause_text.strip()
+    if not is_last and re.search(r"[\u4e00-\u9fff]", cleaned):
+        return re.sub(r"[。；;.\s]+$", "", cleaned) + "；"
+    return cleaned + sep
 
 
 def _shard_repair(source, model, cancel, session):
@@ -1320,7 +1603,12 @@ def _shard_repair(source, model, cancel, session):
     replacements = None
     if status == "stop" and output:
         aligned = _align(natural, output)
-        if None not in aligned and all(not _MARKER.search(s) and not _LEFTOVER.search(s) for s in aligned):
+        if None not in aligned and all(
+            re.search(r"[A-Za-z0-9\u4e00-\u9fff]", s)
+            and not _MARKER.search(s)
+            and not _LEFTOVER.search(s)
+            for s in aligned
+        ):
             replacements = [s.strip() for s in aligned]
     if replacements is None:
         # When packed "\n\n" fragments merge on a small sentence, translate each
@@ -1332,7 +1620,9 @@ def _shard_repair(source, model, cancel, session):
             indiv = []
             for frag in natural:
                 out, st = _translate_raw(frag, model, cancel, session, "marker")
-                if st != "stop" or not out or _MARKER.search(out) or _LEFTOVER.search(out):
+                if (st != "stop" or not out
+                        or not re.search(r"[A-Za-z0-9\u4e00-\u9fff]", out)
+                        or _MARKER.search(out) or _LEFTOVER.search(out)):
                     indiv = None
                     break
                 indiv.append(out.strip())
@@ -1344,17 +1634,68 @@ def _shard_repair(source, model, cancel, session):
     return "".join(parts)
 
 
+def _aligned_definitions(source, target):
+    """Isolate sentences and matching semicolon lists before any full retry."""
+    sentences = _split_en(source)
+    translated = _split_zh(re.sub(r"。\s*(?=[;；])", "", target))
+    if len(sentences) != len(translated):
+        return []
+    result = []
+    for (en, _), (zh, space) in zip(sentences, translated):
+        parts = _split_semicolon_clauses(en)
+        zh_parts = _split_semicolon_clauses(zh, zh=True)
+        if len(parts) != len(zh_parts) or not parts:
+            return []
+        for (src, sep), (dst, trail) in zip(parts, zh_parts):
+            if not src.strip() or bool(sep) != bool(trail):
+                return []
+            result.append((src, dst, trail or space))
+    return result if len(result) > 1 else []
+
+
 def _repair_line(source, bad_target, model, cancel, session, reason, grouped, *, allow_split=True):
-    """Progressive 4-tier paragraph recovery without recursive retry-tree explosions."""
+    """Progressive paragraph recovery without recursive retry-tree explosions."""
     saved = session.saved
 
-    # Tier 1: Always isolate the paragraph with its markers first when it failed
+    def _acceptable(src_seg, cand):
+        return _valid_markers(src_seg, cand, saved) or (
+            bool(re.search(r"[\u4e00-\u9fff]", cand)) and _relaxed_order_safe(src_seg, cand, saved)
+        )
+
+    # Repair only the failed definition. A single lost abbreviation can go
+    # straight to the literal retry instead of repeating the opaque request.
+    if allow_split:
+        units = _aligned_definitions(source, bad_target or "")
+        broken = [i for i, (src, dst, _) in enumerate(units) if not _acceptable(src, dst)]
+        if 0 < len(broken) < len(units) and len(broken) <= MAX_RETRIES - session.retries:
+            rebuilt = []
+            for i, (src, dst, sep) in enumerate(units):
+                if i in broken:
+                    lost = [m for m in _MARKER.findall(src) if m not in dst]
+                    if len(lost) == 1 and _role(saved[int(lost[0][2:-1])]) == "abbreviation":
+                        dst = _repair_line(src, dst, model, cancel, session, "marker", False, allow_split=False)
+                    else:
+                        out, st = _translate_raw(src, model, cancel, session, "marker")
+                        if st != "stop" or not out or not _acceptable(src, out.strip()):
+                            out = _repair_line(src, (out or "").strip(), model, cancel, session,
+                                               "marker", False, allow_split=False)
+                        dst = out.strip()
+                if (not _numeric_values_ok(src, dst, saved)
+                        or (_EN_PROSE_WORD.search(_MARKER.sub(" ", src)) and not dst.strip())):
+                    break
+                rebuilt.append(_join_translated_trail(dst, sep))
+            else:
+                candidate = "".join(rebuilt).strip()
+                if _acceptable(source, candidate):
+                    return candidate
+
+    # Tier 1: Isolate the paragraph with its markers first when it failed
     # inside a multi-paragraph batch (resolves batch attention drift cleanly).
     if grouped and reason != "marker":
         out, status = _translate_raw(source, model, cancel, session, "marker")
         if status == "stop" and out:
             candidate = out.strip()
-            if _valid_markers(source, candidate, saved):
+            if _acceptable(source, candidate):
                 return candidate
             bad_target = candidate
 
@@ -1379,7 +1720,8 @@ def _repair_line(source, bad_target, model, cancel, session, reason, grouped, *,
         if fixed is not None:
             return fixed
 
-    # Tier 3: Split multi-sentence paragraphs, keeping already-valid sentences intact.
+    # Tier 3: Split multi-sentence paragraphs (or multi-semicolon definitional lists),
+    # keeping already-valid sentences/clauses intact.
     if allow_split:
         src_parts = _split_en(source)
         if len(src_parts) >= 2:
@@ -1388,7 +1730,7 @@ def _repair_line(source, bad_target, model, cancel, session, reason, grouped, *,
                 rebuilt = []
                 changed = False
                 for (src_s, _), (tgt_s, tgt_sep) in zip(src_parts, tgt_parts):
-                    if _valid_markers(src_s, tgt_s, saved):
+                    if _acceptable(src_s, tgt_s):
                         rebuilt.append(tgt_s + tgt_sep)
                     elif not _MARKER.search(src_s):
                         out, st = _translate_raw(src_s, model, cancel, session, "marker")
@@ -1404,7 +1746,7 @@ def _repair_line(source, bad_target, model, cancel, session, reason, grouped, *,
                         changed = True
                 if rebuilt is not None and changed:
                     candidate = "".join(rebuilt).strip()
-                    if _valid_markers(source, candidate, saved):
+                    if _acceptable(source, candidate):
                         return candidate
             elif len(expected) > 6 and session.retries + 2 <= MAX_RETRIES:
                 # When sentence counts diverge on a dense multi-sentence paragraph,
@@ -1418,7 +1760,7 @@ def _repair_line(source, bad_target, model, cancel, session, reason, grouped, *,
                         halves.append(half_src)
                         continue
                     out, st = _translate_raw(half_src, model, cancel, session, "marker")
-                    if st == "stop" and out and _valid_markers(half_src, out.strip(), saved):
+                    if st == "stop" and out and _acceptable(half_src, out.strip()):
                         halves.append(out.strip())
                     else:
                         halves.append(
@@ -1428,11 +1770,37 @@ def _repair_line(source, bad_target, model, cancel, session, reason, grouped, *,
                             )
                         )
                 candidate = "".join(halves).strip()
-                if _valid_markers(source, candidate, saved):
+                if _acceptable(source, candidate):
                     return candidate
+        elif re.search("[;；]", source):
+            en_semi = _split_semicolon_clauses(source, zh=False)
+            if len(en_semi) >= 2:
+                if len(expected) > 6 and session.retries + 2 <= MAX_RETRIES:
+                    mid = len(en_semi) // 2
+                    left_src = "".join(s + sep for s, sep in en_semi[:mid - 1]) + en_semi[mid - 1][0]
+                    right_src = "".join(s + sep for s, sep in en_semi[mid:]).strip()
+                    halves = []
+                    for h_idx, half_src in enumerate((left_src.strip(), right_src)):
+                        if not _LETTER.search(_MARKER.sub("", half_src)):
+                            halves.append(half_src)
+                            continue
+                        out, st = _translate_raw(half_src, model, cancel, session, "marker")
+                        if st == "stop" and out and _acceptable(half_src, out.strip()):
+                            piece = out.strip()
+                        else:
+                            piece = _repair_line(
+                                half_src, (out or "").strip(), model, cancel, session,
+                                "marker", False, allow_split=len(_split_semicolon_clauses(half_src)) >= 2,
+                            )
+                        halves.append(_join_semicolon_clause(piece, "; ", is_last=(h_idx == 1)))
+                    candidate = "".join(halves).strip()
+                    if _acceptable(source, candidate):
+                        return candidate
 
     # Tier 4: Marker-free prose shard translation (packed first, bounded individual fallback).
     try:
+        if _unsafe_for_shard_repair(source):
+            raise _NeedsReview("合并补译后仍无法对应行内公式两侧的文字，已保留原文。")
         return _shard_repair(source, model, cancel, session)
     except TranslationError:
         # Tier 5: Controlled warm resampling on the intact paragraph breaks out of
@@ -1443,7 +1811,7 @@ def _repair_line(source, bad_target, model, cancel, session, reason, grouped, *,
             out, st = _translate_raw(source, model, cancel, session, "marker", temperature=temp)
             if st == "stop" and out:
                 candidate = out.strip()
-                if _valid_markers(source, candidate, saved):
+                if _acceptable(source, candidate):
                     return candidate
         raise
 
@@ -2062,13 +2430,291 @@ _ZH_FORCE_ASSERT_MEASURE = ("分钟", "次", "层", "元")
 
 
 def _zh_lexical_measure(plain, end, ch, after):
-    """Known naming compounds that look like number+measure but are not counts."""
-    if ch == "二" and after.startswith("次") and re.match(
-            r"(?:规划|函数|型|项|谐波|侧|调频|约束|锥|多项式|方程|曲线|代价|目标|优化)",
-            plain[end + 1:end + 10]):
-        return True
+    """Fixed proper compound names that are never numeric counts.
+
+    Ambiguous ordinal/arity prefixes (二次, 三次, 二元, 三元, 四元, 二分类) are NOT
+    unconditionally whitelisted here; they require explicit source-root
+    authorization via `_source_lexical_measure_budget`.
+    """
     if ch == "三" and after.startswith("相"):
         return True
+    return False
+
+
+# Only unambiguous trial/repetition nouns are unconditionally barred after 二次;
+# domain nouns (二次测量系统, 二次扰动, 二次故障, 二次采样) are valid when authorized
+# by 'secondary/quadratic' unless preceded by an explicit count cue below.
+_ZH_COUNT_TRIAL_TAIL = re.compile(
+    r"^[\u4e00-\u9fff]{0,2}(?:实验|试验|测试|迭代|重试|重传|抽样|抽取|更换)"
+)
+_ZH_COUNT_POST_PARTICLE = re.compile(
+    r"^(?:以(?:上|下|内|及|实现|完成|确保|达到|避免)|左右|之多|之久|后(?![\u4e00-\u9fff])|前(?![\u4e00-\u9fff]))"
+)
+_ZH_COUNT_BEFORE_CUE = re.compile(
+    r"(?:重复了?|反复|再三|共计|共有|总共|一共|至少|至多|多达|不下|不止|连续|先后|累计|每隔|耗时)\s*$"
+)
+_ZH_CURRENCY_TAIL = re.compile(
+    r"^(?:钱|人民币|美元|欧元|英镑|币|块|毛|角|分钱|整|左右|以上|以下|每|/|per\b|"
+    r"成本|费用|电价|价格|售价|单价|补贴|收益|利润|罚款|税金|支出|收入)",
+    re.I,
+)
+_ZH_CURRENCY_BEFORE = re.compile(
+    r"(?:花费|成本|费用|电价|价格|售价|单价|补贴|收益|利润|支付|收费|共计|合计|一共|约为|"
+    r"降低了?|减少了?|增加了?|提高了?|上涨了?|下降了?|节省了?)[ \t:：为是约达]*$"
+)
+_ZH_BINARY_SPLIT_TAIL = re.compile(r"^(?:类|法|图|树|搜|查|割|支|匹|判|决|化|网|模)")
+
+# Non-engineering or importance-ranking 'secondary <noun>' collocations ('次要目标',
+# '二级市场', '仲胺', '中学') must not lend a '二次' budget to nearby text.
+_EN_SECONDARY_NON_ERCI = (
+    r"(?:objectives?|goals?|aims?|purposes?|targets?|importance|roles?|priorit(?:y|ies)|"
+    r"considerations?|concerns?|factors?|benefits?|advantages?|effects?|impacts?|"
+    r"schools?|education|data|literature|markets?|sectors?|industr(?:y|ies)|"
+    r"alcohols?|amines?|amides?|carbons?|cations?|radicals?|metabolites?|structures?|infections?)\b"
+)
+# Non-'四元' senses of 'quaternary' ('季铵', '季碳', '四级结构', '第四纪').
+_EN_QUATERNARY_NON_SIYUAN = (
+    r"(?:ammonium|amines?|salts?|carbons?|nitrogens?|phosphonium|cations?|"
+    r"structures?|folding|periods?|eras?|epochs?|deposits?|sediments?|glaciations?)\b"
+)
+_EN_TERTIARY_NON_SANCI = (
+    r"(?:alcohols?|amines?|amides?|carbons?|butyl|cations?|radicals?|"
+    r"structures?|folding|periods?|eras?|education|sectors?|industr(?:y|ies))\b"
+)
+_EN_COORD_STOP = re.compile(
+    r"[.;:!?()\[\]\"\n]|"
+    r"\b(?:the|a|an|this|that|these|those|each|every|all|both|some|any|no|its|their|our|his|her|"
+    r"is|are|was|were|be|been|being|has|have|had|can|could|may|might|must|shall|should|will|would|"
+    r"do|does|did|which|who|whom|whose|where|when|while|whereas|if|unless|until|because|since|"
+    r"although|though|in|on|at|to|for|from|with|without|by|of|under|over|between|among|into|onto|"
+    r"through|during|before|after|via|(?<!as well )as(?! well as\b)|than|such|including)\b",
+    re.I,
+)
+_EN_NP_WORD = (
+    r"(?!(?:and|or|as\s+well\s+as|secondary|secondaries|quadratic|quadratics|quadratically|"
+    r"binary|binaries|dual|duals|duality|dualities|bivariate|boolean|"
+    r"ternary|ternaries|trivariate|quaternion|quaternions|quaternary|quaternaries|"
+    r"tertiary|cubic|quartic|quintic)\b)[A-Za-z][A-Za-z0-9-]*"
+)
+_EN_NP_ITEM = rf"{_EN_NP_WORD}(?:[ \t]+{_EN_NP_WORD}){{0,2}}"
+_EN_SLASH_GROUP = rf"{_EN_NP_ITEM}(?:[ \t]*/[ \t]*{_EN_NP_ITEM})*"
+_EN_COORD_CONJ = r"(?:\b(?:and|or|as[ \t]+well[ \t]+as)\b|&)"
+_EN_COORD_NP = re.compile(
+    rf"^[ \t]+(?P<full>{_EN_SLASH_GROUP}"
+    rf"(?:(?:[ \t]*,[ \t]*{_EN_SLASH_GROUP})*[ \t]*,?[ \t]*{_EN_COORD_CONJ}[ \t]*{_EN_SLASH_GROUP})?)",
+    re.I,
+)
+_EN_COORD_SPLIT = re.compile(
+    rf"[ \t]*,[ \t]*(?:{_EN_COORD_CONJ}[ \t]*)?|[ \t]*{_EN_COORD_CONJ}[ \t]*|[ \t]*/[ \t]*",
+    re.I,
+)
+def _unmask_source_for_budget(source, saved=()):
+    if not source:
+        return ""
+
+    def restore_abbr(match):
+        token = match.group()
+        if token[1] == "X" and saved:
+            idx = int(token[2:-1])
+            if idx < len(saved):
+                span = saved[idx]
+                if re.fullmatch(r"[A-Za-z][A-Za-z0-9/-]{0,15}", span):
+                    return " " + span + " "
+        return " "
+
+    return html.unescape(_MARKER.sub(restore_abbr, source))
+
+
+def _coordinated_modifier_count(raw, match_end):
+    """Count coordinated head nouns sharing one English modifier (capped at 8).
+
+    Supports ',', 'and/or', '&', 'as well as', and '/' ('secondary current/voltage',
+    'quadratic loss, error, approximation, penalty and regularizer').
+    """
+    window = re.sub(r"\s+", " ", raw[match_end:match_end + 160])
+    stop = _EN_COORD_STOP.search(window)
+    if stop:
+        window = window[:stop.start()]
+    coord = _EN_COORD_NP.match(window)
+    if not coord:
+        return 1
+    items = [part for part in _EN_COORD_SPLIT.split(coord.group("full").strip()) if part.strip()]
+    return max(1, min(len(items), 12))
+
+
+_ZH_QUAD_ALLOWED_TAIL = re.compile(
+    r"^(?:/|规划|约束|锥|型(?![号式])|项|函数|方程|多项式|不等式|等式|目标|代价|成本|惩罚|正则|"
+    r"损失|误差|近似|插值|样条|拟合|回归|曲面|曲线|表面|形式|格式|表征|表达|优化|问题|子问题|"
+    r"松弛|上界|下界|界|收敛|增长|衰减|非线性|容量|判别|分类|准则|指标|性能|高斯|最优|跟踪|"
+    r"博弈|稳定|镇定|李雅普诺夫|阻尼|阻力|相位|估计|特征|相关|方差|协方差|均值|矩|风险|效用|"
+    r"泛函|微分|积分|差分|变分|映射|变换|耦合|谱|功率谱|"
+    r"范数|距离|熵|核|矩阵|算子|展开|逼近|平滑|调节|变量)"
+)
+_ZH_SEC_FORBIDDEN_MATH = re.compile(
+    r"^(?:规划|多项式|样条|插值|锥|型(?![号式])|方程|不等式|损失|误差|正则|回归|拟合)"
+)
+_ZH_BIVAR_ERYUAN_TAIL = re.compile(
+    r"^(?:回归|分布|正态|高斯|相关|分析|函数|插值|多项式|样条|密度|统计|模型|数据|序列|过程|核|矩|熵)"
+)
+_ZH_DUAL_ERYUAN_TAIL = re.compile(
+    r"^(?:性|关系|方式|形式|理论|论|结构|体系|视角|框架|原则|对立|统一)"
+)
+
+
+def _source_lexical_measure_budget(source, saved=()):
+    """Source-anchored morpheme budgets from English technical roots only.
+
+    Each root occurrence grants 1 budget (or k across a coordinated noun phrase),
+    split by root family (`二次_sec` vs `二次_quad`, `二_bin` vs `二_bivar` vs
+    `二_dual`) so non-numeric Chinese renderings consume only their own root's
+    budget and each family only authorizes domain-compatible target terms.
+    Abbreviations are kept verbatim by default and never grant budget.
+    """
+    raw = _unmask_source_for_budget(source, saved)
+    if not raw:
+        return Counter()
+    budget = Counter()
+    for m in re.finditer(
+            rf"(?i)\b(?:secondaries|secondary(?!\s+{_EN_SECONDARY_NON_ERCI}))\b",
+            raw):
+        budget["二次_sec"] += _coordinated_modifier_count(raw, m.end())
+    for m in re.finditer(r"(?i)\bquadratic(?:s|ally)?\b", raw):
+        budget["二次_quad"] += _coordinated_modifier_count(raw, m.end())
+    for m in re.finditer(
+            rf"(?i)\b(?:tertiary(?!\s+{_EN_TERTIARY_NON_SANCI})|cubic)\b",
+            raw):
+        budget["三次"] += _coordinated_modifier_count(raw, m.end())
+    for m in re.finditer(r"(?i)\bquartic\b", raw):
+        budget["四次"] += _coordinated_modifier_count(raw, m.end())
+    for m in re.finditer(r"(?i)\bquintic\b", raw):
+        budget["五次"] += _coordinated_modifier_count(raw, m.end())
+
+    for m in re.finditer(r"(?i)\b(?:binaries|binary|boolean)\b", raw):
+        budget["二_bin"] += _coordinated_modifier_count(raw, m.end())
+    for m in re.finditer(r"(?i)\bbivariate\b", raw):
+        budget["二_bivar"] += _coordinated_modifier_count(raw, m.end())
+    # Hyphenated 'dual-mode', 'dual-loop', 'dual-active-bridge' mean '双...', not '二元...'.
+    for m in re.finditer(r"(?i)\bdual(?:s|ity|ities)?\b(?!-[A-Za-z])", raw):
+        budget["二_dual"] += _coordinated_modifier_count(raw, m.end())
+    for m in re.finditer(r"(?i)\b(?:bipartite|bisection|dichotom\w*)\b", raw):
+        budget["二分"] += _coordinated_modifier_count(raw, m.end())
+
+    for m in re.finditer(r"(?i)\b(?:ternaries|ternary|trivariate)\b", raw):
+        budget["三_ter"] += _coordinated_modifier_count(raw, m.end())
+    for m in re.finditer(r"(?i)\bquaternions?\b", raw):
+        budget["四元"] += _coordinated_modifier_count(raw, m.end())
+    for m in re.finditer(
+            rf"(?i)\bquaternar(?:ies|y(?!\s+{_EN_QUATERNARY_NON_SIYUAN}))\b",
+            raw):
+        prefix = raw[max(0, m.start() - 16):m.start()]
+        if m.group()[0].isupper() and re.search(r"(?i)\b(?:the|early|middle|late|during|in)\s+$", prefix):
+            continue
+        budget["四元"] += _coordinated_modifier_count(raw, m.end())
+    return budget
+
+
+def _deduct_non_numeric_synonyms(budget, plain):
+    """Consume root budgets already realized as non-numeric synonyms in target."""
+    if budget["二次_sec"] > 0:
+        used = len(re.findall(r"次级|副边|副绕组|副线圈|二级|次生|继发", plain))
+        budget["二次_sec"] = max(0, budget["二次_sec"] - used)
+    if budget["二_bin"] > 0:
+        used = len(re.findall(r"二进制|布尔|二值|双态|二态|双值", plain))
+        budget["二_bin"] = max(0, budget["二_bin"] - used)
+    if budget["二_bivar"] > 0:
+        used = len(re.findall(r"双变量|两变量|二变量", plain))
+        budget["二_bivar"] = max(0, budget["二_bivar"] - used)
+    if budget["二_dual"] > 0:
+        used = len(re.findall(r"对偶|双模|双重|双向|双环|双端|双通道|双源|双馈|双有源|二象性", plain))
+        budget["二_dual"] = max(0, budget["二_dual"] - used)
+    if budget["三_ter"] > 0:
+        used = len(re.findall(r"三进制|三值|三态|三变量", plain))
+        budget["三_ter"] = max(0, budget["三_ter"] - used)
+    if budget["四元"] > 0:
+        used = len(re.findall(r"四进制|四值|四态|四变量", plain))
+        budget["四元"] = max(0, budget["四元"] - used)
+
+
+def _consume_lexical_budget(budget, morpheme, tail="", raw_source=""):
+    if morpheme == "二次":
+        sub_mod = r"[\u4e00-\u9fff]{0,6}"
+        quad_head_ok = bool(tail and (
+            _ZH_QUAD_ALLOWED_TAIL.match(tail)
+            or (re.match(rf"^{sub_mod}滤波", tail) and re.search(
+                r"(?i)\bquadratic[-\s]+(?:[A-Za-z0-9-]+\s+){0,3}(?:filters?|filtering)\b", raw_source))
+            or (re.match(rf"^{sub_mod}控制", tail) and re.search(
+                r"(?i)\bquadratic[-\s]+(?:[A-Za-z0-9-]+\s+){0,3}control(?:lers?)?\b", raw_source))
+        ))
+        if budget["二次_quad"] > 0 and quad_head_ok:
+            budget["二次_quad"] -= 1
+            return True
+        can_sec = budget["二次_sec"] > 0 and (
+            not tail
+            or not _ZH_SEC_FORBIDDEN_MATH.match(tail)
+            or bool(re.search(
+                r"(?i)\bsecondary\s+(?:loss|losses|errors?|equations?|constraints?|optimization|programming)\b",
+                raw_source))
+        )
+        if can_sec:
+            budget["二次_sec"] -= 1
+            return True
+        return False
+    if budget[morpheme] > 0:
+        budget[morpheme] -= 1
+        return True
+    if morpheme == "二元":
+        if budget["二_bin"] > 0:
+            budget["二_bin"] -= 1
+            return True
+        if budget["二_bivar"] > 0 and tail and _ZH_BIVAR_ERYUAN_TAIL.match(tail):
+            budget["二_bivar"] -= 1
+            return True
+        if budget["二_dual"] > 0 and tail and _ZH_DUAL_ERYUAN_TAIL.match(tail):
+            budget["二_dual"] -= 1
+            return True
+        return False
+    if morpheme == "二分" and budget["二_bin"] > 0:
+        budget["二_bin"] -= 1
+        return True
+    if morpheme == "三元":
+        if budget["三_ter"] > 0:
+            budget["三_ter"] -= 1
+            return True
+        return False
+    if morpheme == "三分" and budget["三_ter"] > 0:
+        budget["三_ter"] -= 1
+        return True
+    return False
+
+
+def _can_use_source_lexical_measure(plain, start, end, ch, after, *, raw_source="", raw_target=""):
+    """Reject warm-retry count/currency collisions even when a technical root is present."""
+    before = plain[max(0, start - 10):start]
+    raw_tail = plain[end + 1:end + 14]
+    tail = raw_tail.lstrip(" \t*_")
+    if ch in ("二", "三", "四", "五") and after.startswith("次"):
+        if _ZH_COUNT_BEFORE_CUE.search(before):
+            return False
+        if ch == "二" and raw_tail.startswith("/"):
+            return bool(
+                re.search(r"(?i)\b(?:secondary|quadratic)\s*/", raw_source)
+                and re.search(r"二次/(?:[A-Za-z]{2,}|⟦X\d+⟧)", raw_target)
+            )
+        if not tail or not ("\u4e00" <= tail[0] <= "\u9fff"):
+            return False
+        if _ZH_COUNT_POST_PARTICLE.match(tail) or _ZH_COUNT_TRIAL_TAIL.match(tail):
+            return False
+        return True
+    if ch in ("二", "三", "四") and after.startswith("元"):
+        if raw_tail.startswith("/") or _ZH_CURRENCY_BEFORE.search(before):
+            return False
+        if not tail or not ("\u4e00" <= tail[0] <= "\u9fff"):
+            return bool(re.search(re.escape(ch + "元") + r"[ \t*_]*⟦X\d+⟧", raw_target))
+        if _ZH_CURRENCY_TAIL.match(tail):
+            return False
+        return True
+    if ch in ("二", "三") and after.startswith("分") and not after.startswith(("分钟", "分之")):
+        return bool(tail and _ZH_BINARY_SPLIT_TAIL.match(tail))
     return False
 _ZH_QTY_CONTEXT = re.compile(
     r"(?:共有?|另有?|还有?|只剩?|仅剩?|剩余?|约有?|大约|至少|至多|超过?|达到?|共计|总共|"
@@ -2151,9 +2797,12 @@ def _parse_zh_number(token):
     return (-value if negative else value).normalize()
 
 
-def _chinese_numeric_counts(text):
+def _chinese_numeric_counts(text, *, source="", saved=()):
     """Return (all parsed, quantity-capable, asserted-quantity) Chinese numerals."""
     plain = _numeric_plain(text)
+    lexical_budget = _source_lexical_measure_budget(source, saved)
+    _deduct_non_numeric_synonyms(lexical_budget, plain)
+    raw_source = _unmask_source_for_budget(source, saved)
     all_counts = Counter()
     quantity_counts = Counter()
     asserted_counts = Counter()
@@ -2208,13 +2857,14 @@ def _chinese_numeric_counts(text):
             value /= {"百分之": 100, "千分之": 1000, "万分之": 10000}[rate_prefix.group(1)]
         all_counts[value] += 1
         if len(token) >= 2:
-            if token in _ZH_LEXICAL_RUNS or (before and before[-1] in "数几上成"):
+            if token in _ZH_LEXICAL_RUNS or (
+                    before and before[-1] in "数几上成" and token[0] in "十百千万亿"):
                 continue
             quantity_counts[value] += 1
             asserted_counts[value] += 1
             continue
         ch = token
-        if before and before[-1] in "数几上成":
+        if before and before[-1] in "数几上成" and ch in "十百千万亿":
             continue
         if ch == "这":
             continue
@@ -2260,7 +2910,14 @@ def _chinese_numeric_counts(text):
                 (after and after[0] in _ZH_STRICT_MEASURE_AFTER)
                 or (si_prefix_stripped and plain[end + 1:end + 2] in _ZH_STRICT_MEASURE_AFTER))
             force_measure = bool(after.startswith(_ZH_FORCE_ASSERT_MEASURE))
-            if not _zh_lexical_measure(plain, end, ch, after) and (
+            morpheme = (ch + after[0]) if after and after[0] in ("次", "元", "分") else ""
+            is_lexical = _zh_lexical_measure(plain, end, ch, after)
+            if not is_lexical and morpheme and _can_use_source_lexical_measure(
+                    plain, start, end, ch, after,
+                    raw_source=raw_source, raw_target=text or ""):
+                clean_tail = plain[end + 1:end + 14].lstrip(" \t*_")
+                is_lexical = _consume_lexical_budget(lexical_budget, morpheme, clean_tail, raw_source)
+            if not is_lexical and (
                     heading_number or fraction_context or structural_assert or rate_prefix
                     or (asserted_context and (strict_measure or after[:1] in "%％‰"))
                     or force_measure):
@@ -2434,6 +3091,244 @@ def _direction_signature(text, chinese):
     return signature
 
 
+_EN_FINITE_CUE = re.compile(
+    r"\b(?:is|are|was|were|be|been|has|have|had|can|could|will|would|shall|should|"
+    r"may|might|must|do|does|did|[a-z]{3,}(?:es|ed|s))\b",
+    re.I,
+)
+_EN_COMPOUND_CLAUSE_SPLIT = re.compile(
+    r",\s+(?=(?:(?:but|yet|so|whereas|while)\b|"
+    r"(?:and|or)\s+(?:the|a|an|this|that|these|those|it|they|we|there|each|every|all|no|its|their|our)\b|"
+    r"(?:and|or)\s+[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z][A-Za-z0-9-]*)?\s+"
+    r"(?:is|are|was|were|has|have|had|can|could|will|would|shall|should|may|might|must|do|does|did|[a-z]{3,}(?:es|ed|s))\b))",
+    re.I,
+)
+_EN_LEADING_CONCESSIVE = re.compile(
+    r"^\s*(?:although|though|even\s+though|even\s+if|while|whereas)\b[^,;]{3,120}?,\s+",
+    re.I,
+)
+
+
+def _split_en_independent_clauses(sentence):
+    """Split one English sentence on ';', concessive leads, and non-list compound clauses."""
+    unescaped = html.unescape(sentence or "")
+    semi_parts = [p.strip() for p in re.split(r";(?=\s|$)", unescaped) if p.strip()]
+    clauses = []
+    for piece in (semi_parts or [sentence]):
+        lead = _EN_LEADING_CONCESSIVE.match(piece)
+        if lead:
+            first = piece[:lead.end() - 1].rstrip(" ,")
+            rest = piece[lead.end():].strip()
+            if first and rest and _EN_FINITE_CUE.search(first) and _EN_FINITE_CUE.search(rest):
+                clauses.append(first)
+                piece = rest
+        cursor = 0
+        for m in _EN_COMPOUND_CLAUSE_SPLIT.finditer(piece):
+            left = piece[cursor:m.start()].strip()
+            right = piece[m.end():].strip()
+            is_and_or = bool(re.match(r"(?i)(?:and|or)\b", right))
+            has_subject_det = bool(re.match(
+                r"(?i)(?:and|or)\s+(?:the|a|an|this|that|these|those|it|they|we|there|each|every|all|no|its|their|our)\b",
+                right))
+            # For bare-plural ', and filters suppress...', require no prior list
+            # comma in `left` so 3-item Oxford-comma noun lists stay intact.
+            if is_and_or and not has_subject_det and "," in left:
+                continue
+            if left and right and _EN_FINITE_CUE.search(left) and _EN_FINITE_CUE.search(right):
+                clauses.append(left)
+                cursor = m.end()
+        tail = piece[cursor:].strip()
+        if tail:
+            clauses.append(tail)
+    return clauses or [sentence]
+
+
+def _split_zh_clauses_by(text, pattern):
+    parts = []
+    start = 0
+    for m in re.finditer(pattern, text or ""):
+        end = m.end()
+        seg = text[start:end]
+        if seg.strip():
+            parts.append(seg)
+        start = end
+    if start < len(text or "") and text[start:].strip():
+        parts.append(text[start:])
+    return parts
+
+
+def _partition_clauses_dp(en_units, zh_parts):
+    """Monotonically group K >= M Chinese clauses into M non-empty spans by length ratio."""
+    m, k = len(en_units), len(zh_parts)
+    if m <= 1 or not zh_parts:
+        return ["".join(zh_parts)]
+    if k == m:
+        return zh_parts
+    en_weights = [max(1, len(_MARKER.sub(" ", u).strip())) for u in en_units]
+    zh_weights = [max(1, len(_MARKER.sub(" ", p).strip())) for p in zh_parts]
+    en_total = sum(en_weights)
+    zh_total = sum(zh_weights)
+    en_cum = []
+    acc = 0
+    for w in en_weights:
+        acc += w
+        en_cum.append(acc / en_total)
+    zh_cum = [0.0]
+    acc = 0
+    for w in zh_weights:
+        acc += w
+        zh_cum.append(acc / zh_total)
+
+    inf = 1e9
+    dp = [[(inf, -1)] * (k + 1) for _ in range(m + 1)]
+    dp[0][0] = (0.0, 0)
+    for i in range(1, m + 1):
+        target_ratio = en_cum[i - 1]
+        max_j = k - (m - i)
+        for j in range(i, max_j + 1):
+            cost_here = 0.0 if i == m else abs(zh_cum[j] - target_ratio)
+            best = (inf, -1)
+            for prev_j in range(i - 1, j):
+                cand = dp[i - 1][prev_j][0] + cost_here
+                if cand < best[0]:
+                    best = (cand, prev_j)
+            dp[i][j] = best
+
+    groups = []
+    cur = k
+    for i in range(m, 0, -1):
+        prev = dp[i][cur][1]
+        groups.append("".join(zh_parts[prev:cur]))
+        cur = prev
+    groups.reverse()
+    return groups
+
+
+_ZH_CLAUSE_CONJ = re.compile(
+    r"并且|而且|同时|此外|另外|然而|但是|不过|因此|因而|从而|所以|以及|进而|继而|反之"
+    r"|(?<![从进继然转偶幸甚])而(?![言已且是今非后])"
+    r"|(?<![并而暂尚况苟权当])且(?!仅当)"
+    r"|(?<!不)但(?!是)"
+    r"|(?<![合兼一相吞])并(?![联联网行排列非且入发存重])"
+)
+
+
+def _split_zh_clauses_by_conj(text):
+    """Split punctuation-less merged Chinese clauses at lexical-safe conjunctions."""
+    parts = []
+    start = 0
+    for m in _ZH_CLAUSE_CONJ.finditer(text or ""):
+        cut = m.start()
+        if cut <= start:
+            continue
+        seg = text[start:cut]
+        if seg.strip():
+            parts.append(seg)
+            start = cut
+    if start < len(text or "") and text[start:].strip():
+        parts.append(text[start:])
+    return parts
+
+
+def _align_lexical_clauses(en_units, zh_text):
+    """Align M >= 1 ordered English clauses to M Chinese segments without blind slicing.
+
+    Never splits mid-term by character count; if M >= 2 independent English
+    clauses were collapsed without punctuation or clause conjunctions, fail closed
+    (granting zero root lexical budget to the unresolvable span).
+    """
+    m = len(en_units)
+    if m <= 1:
+        return [(en_units[0] if en_units else "", zh_text)]
+    zh_sents = [s + sp for s, sp in _split_zh(zh_text or "")]
+    if len(zh_sents) == m:
+        return list(zip(en_units, zh_sents))
+    zh_semi = _split_zh_clauses_by(zh_text, r"[。！？；;]+\s*|(?<=[.!?])\s+")
+    if len(zh_semi) == m:
+        return list(zip(en_units, zh_semi))
+    zh_commas = _split_zh_clauses_by(zh_text, r"[。！？；;，]+\s*|(?<!\d),(?!\d)\s*|(?<=[.!?])\s+")
+    if len(zh_commas) >= m:
+        return list(zip(en_units, _partition_clauses_dp(en_units, zh_commas)))
+    zh_conj = []
+    for chunk in (zh_commas or [zh_text or ""]):
+        zh_conj.extend(_split_zh_clauses_by_conj(chunk))
+    if len(zh_conj) >= m:
+        return list(zip(en_units, _partition_clauses_dp(en_units, zh_conj)))
+    return [("", zh_text)]
+
+
+def _aligned_lexical_pairs(source, target):
+    """Sentence-locked, sub-clause-isolated (source_span, target_span) pairs."""
+    en_sents = [s for s, _ in _split_en(source or "") if s.strip()]
+    zh_sents = [s + sp for s, sp in _split_zh(target or "") if s.strip()]
+    if not en_sents or not zh_sents:
+        return [(source or "", target or "")]
+    if len(en_sents) == len(zh_sents):
+        pairs = []
+        for en_s, zh_s in zip(en_sents, zh_sents):
+            pairs.extend(_align_lexical_clauses(_split_en_independent_clauses(en_s), zh_s))
+        return pairs
+    # Sentence counts differ (e.g. two short English sentences merged with '，').
+    # Never fall back to whole-paragraph budget sharing; align at clause granularity.
+    en_units = []
+    for en_s in en_sents:
+        en_units.extend(_split_en_independent_clauses(en_s))
+    return _align_lexical_clauses(en_units, target or "")
+
+
+_TYPE_ROMAN = r"(?=[IVX])X{0,3}(?:IX|IV|V?I{0,3})(?![A-Za-z0-9_])"
+_TYPE_LIST = re.compile(
+    rf"\b(?i:types?)[\s-]+({_TYPE_ROMAN}(?:\s*(?:,?\s*(?:and|or)\b|[,/&])\s*{_TYPE_ROMAN})*)"
+)
+_ZH_ORD = r"(?:[一二三四五六七八九十]+|\d+)"
+_ROMAN_SERIES = rf"{_TYPE_ROMAN}(?:\s*[和及与、或]\s*{_TYPE_ROMAN})*"
+_ZH_TYPE = re.compile(
+    rf"(?:第\s*({_ZH_ORD}(?:\s*[和及与、或]\s*{_ZH_ORD})*)\s*(?:类|型)"
+    rf"|(?:类型|类别|型别)\s*({_ROMAN_SERIES}|{_ZH_ORD})"
+    rf"|(?<![A-Za-z0-9_])({_ROMAN_SERIES})\s*(?:类|型))"
+)
+
+
+def _normalize_type_numbers(source, target):
+    """Exclude only matched class labels, never grant spare numeric allowances."""
+    if not re.search(r"\btypes?[\s-]+[IVX]", source, re.I):
+        return target
+    en, zh = _split_en(source), _split_zh(target)
+    if len(en) == len(zh) > 1:
+        chunks = []
+        for (src, _), (dst, sep) in zip(en, zh):
+            normalized = _normalize_type_numbers(src, dst)
+            if normalized is None:
+                return None
+            chunks.append(normalized + sep)
+        return "".join(chunks)
+    labels = Counter(_roman_value(token) for group in _TYPE_LIST.findall(source)
+                     for token in re.findall(r"[IVX]+", group))
+    if not labels:
+        return target
+    observed = Counter()
+    def label(match):
+        text = next(v for v in match.groups() if v)
+        for token in re.split(r"\s*[和及与、或]\s*", text):
+            if re.fullmatch("[IVX]+", token):
+                value = _roman_value(token)
+            elif token.isdigit():
+                value = int(token) if len(token) <= 2 else None
+            else:
+                value = _parse_zh_integer(token)
+            observed[value] += 1
+        return "类型"
+    normalized = _ZH_TYPE.sub(label, target)
+    if observed != labels:
+        # A shared noun may appear just once ("I、II 和 III 类"). An
+        # omitted or invented type must not borrow an ordinary quantity.
+        remaining = Counter(_roman_value(x) for x in re.findall(
+            rf"(?<![A-Za-z0-9_]){_TYPE_ROMAN}", normalized))
+        if observed - labels or (labels - observed) - remaining:
+            return None
+    return normalized
+
+
 def _numeric_values_ok(source, target, saved):
     """Every ordinary source number must survive with the same magnitude.
 
@@ -2443,9 +3338,25 @@ def _numeric_values_ok(source, target, saved):
     percentages and citations remain protected placeholders checked by marker
     validation instead.
     """
+    target = _normalize_type_numbers(source, target)
+    if target is None:
+        return False
     expected = _numeric_tokens(source)
     actual_arabic = _numeric_tokens(target)
-    actual_chinese_all, actual_chinese_qty, actual_chinese_asserted = _chinese_numeric_counts(target)
+    lex_pairs = _aligned_lexical_pairs(source, target)
+    if len(lex_pairs) == 1 and lex_pairs[0][0] == (source or ""):
+        actual_chinese_all, actual_chinese_qty, actual_chinese_asserted = _chinese_numeric_counts(
+            target, source=source, saved=saved)
+    else:
+        # Keep whole-target Chinese numeral parsing for multi-char numbers and
+        # headings, while evaluating asserted lexical budgets strictly per clause
+        # (or with empty source when unpunctuated multi-clause alignment fails closed).
+        actual_chinese_all, actual_chinese_qty, _ = _chinese_numeric_counts(
+            target, source=source, saved=saved)
+        actual_chinese_asserted = Counter()
+        for en_span, zh_span in lex_pairs:
+            _, _, c_assert = _chinese_numeric_counts(zh_span, source=en_span, saved=saved)
+            actual_chinese_asserted.update(c_assert)
     permitted = _permitted_added_numbers(source)
     permitted.update(_identifier_digit_allowances(source, target))
     permitted.update(_shared_scope_number_allowances(source))
@@ -2961,7 +3872,9 @@ def _salvage_call(source, temperature, model, cancel, session):
         return None
     if not _numeric_values_ok(source, text, session.saved):
         return None
-    if not _salvage_coverage_ok(source, text):
+    src_word_count = len(_EN_PROSE_WORD.findall(_MARKER.sub(" ", source)))
+    coverage_fn = _salvage_coverage_ok if src_word_count >= 8 else _short_coverage_ok
+    if not coverage_fn(source, text):
         return None
     if _large_untranslated_english(text):
         return None
@@ -2989,7 +3902,7 @@ def _salvage_call(source, temperature, model, cancel, session):
     final = refined if _MARKER.findall(refined) == _MARKER.findall(cleaned) else cleaned
     if (_large_untranslated_english(final) or not _salvage_markers_ok(source, final, session.saved)
             or not _numeric_values_ok(source, final, session.saved)
-            or not _salvage_coverage_ok(source, final)):
+            or not coverage_fn(source, final)):
         return None
     return final
 
@@ -2997,16 +3910,19 @@ def _salvage_call(source, temperature, model, cancel, session):
 def _salvage_units(text):
     """Sentence units; split one giant semicolon list into bounded clauses."""
     units = _split_en(text)
-    if len(units) > 1 or ";" not in text:
+    if len(units) > 1 or not re.search("[;；]", text):
         return units
-    parts = re.split(r"(;\s*)", text)
-    grouped = []
-    for pos in range(0, len(parts), 2):
-        content = parts[pos]
-        sep = parts[pos + 1] if pos + 1 < len(parts) else ""
-        if content or sep:
-            grouped.append((content, sep))
+    grouped = _split_semicolon_clauses(text)
     return grouped if len(grouped) > 1 else units
+
+
+def _join_translated_trail(fixed, trail):
+    """Normalize semicolon continuations so '无功功率。' + '; ' becomes '无功功率；'."""
+    if not trail:
+        return fixed
+    if trail.lstrip().startswith((";", "；")) and re.search(r"[\u4e00-\u9fff]", fixed):
+        return re.sub(r"[。；;.\s]+$", "", fixed) + "；"
+    return fixed + trail
 
 
 def _salvage_recursive(text, trail, model, cancel, session, depth=0):
@@ -3020,7 +3936,7 @@ def _salvage_recursive(text, trail, model, cancel, session, depth=0):
         except _NeedsReview:
             fixed = None
         if fixed is not None:
-            return fixed + trail
+            return _join_translated_trail(fixed, trail)
     units = _salvage_units(text)
     if depth >= 3 or len(units) <= 1:
         return None
@@ -3044,7 +3960,9 @@ def _retry_large_english(source, model, cancel, session):
     marker/structure checks failed or the model echoed English prose. It never
     accepts a candidate whose placeholder values do not match its source.
     """
-    if not _worth_english_retry(source):
+    force_short = bool(getattr(session, "_force_short_retry", False))
+    session._force_short_retry = False
+    if not force_short and not _worth_english_retry(source):
         return None
     session._last_large_failed = []
     segments = _salvage_segments(source)
@@ -3130,7 +4048,11 @@ def _batch_checked(lines, model, cancel, session, retry_reason=None):
             raise _NeedsReview("译文片段过长，已保留原文。")
         a = _batch([left], model, cancel, session, reason)[0]
         b = _batch([right], model, cancel, session, reason)[0]
-        return [None if a is None or b is None else a + join + b]
+        if a is None or b is None:
+            return [None]
+        if (left.rstrip().endswith((";", "；")) or join.lstrip().startswith((";", "；"))) and re.search(r"[\u4e00-\u9fff]", a):
+            return [re.sub(r"[。；;.\s]+$", "", a) + "；" + b.lstrip()]
+        return [a + join + b]
 
     if len(text) > 9000:
         return smaller()
@@ -3226,12 +4148,15 @@ def _batch_checked(lines, model, cancel, session, retry_reason=None):
                         # existing validator repairs individual formula boundaries.
                         draft.show(output, repair=True)
                     target = _repair_line(source,target,model,cancel,session,retry_reason,len(lines)>1)
-                    if not _valid_markers(source,target,session.saved):
+                    if not _valid_markers(source,target,session.saved) and not (
+                        re.search(r"[\u4e00-\u9fff]", target)
+                        and _relaxed_order_safe(source, target, session.saved)
+                    ):
                         raise _NeedsReview("补译后仍无法确认公式完整性，已保留原文。")
             if not _numeric_values_ok(source, target, session.saved):
                 raise _NeedsReview("译文数字与原文不一致，已保留原文。")
             source_words = len(_EN_PROSE_WORD.findall(_MARKER.sub(" ", source)))
-            source_plain = _MARKER.sub(" ", source).strip()
+            source_plain = html.unescape(_MARKER.sub(" ", source)).strip()
             sentence_like = bool(re.search(r"[.!?。！？][\"'”’)\]}]*$", source_plain))
             reference_like = bool(re.match(r"^\[\d+\]", source_plain))
             leading_marker = re.match(r"^\s*⟦([XB])(\d+)⟧", source or "")
@@ -3241,7 +4166,11 @@ def _batch_checked(lines, model, cancel, session, retry_reason=None):
             if source_words >= 8:
                 if not _salvage_coverage_ok(source, target):
                     raise _NeedsReview("译文明显过短或不是中文，可能严重漏译，已保留原文。")
-            elif (source_words >= 2 or (sentence_like and source_words >= 1 and not reference_like)) and not _short_coverage_ok(source, target):
+            elif (source_words >= 2 or (sentence_like and source_words >= 1 and not reference_like)
+                  or _POLAR_LABEL.fullmatch(source.strip("*_"))
+                  or _OF_LABEL.fullmatch(source.strip("*_"))
+                  or (source_words == 1 and re.search(r"(?i)\b(?:voltage|current|power|capacity|frequency|efficiency)\b", source_plain))
+                  ) and not _short_coverage_ok(source, target):
                 target_plain_now = html.unescape(_MARKER.sub(" ", target)).strip()
                 if not _unchanged_technical_label(source_plain, target_plain_now):
                     raise _NeedsReview("短文本译文过短、空泛、漏译或不是中文，已保留原文。")
@@ -3331,7 +4260,8 @@ _ALLCAPS_WORDS = frozenset({
     "ERROR", "SCORE", "INDEX", "STAGE", "LEVEL", "LAYER", "POWER", "PRICE",
     "SHARE", "RATIO", "RANGE", "LIMIT", "BOUND", "SCALE", "DEPTH", "WIDTH",
     "SLOPE", "DELTA", "ALPHA", "GAMMA", "SIGMA", "THETA", "OMEGA", "GRANT",
-    "TITLE", "SOLAR", "FINAL", "START",
+    "TITLE", "SOLAR", "FINAL", "START", "ENERGY", "DEMAND", "SPEED",
+    "USAGE", "LOSSES", "LOADS", "TIMES", "CASH",
 })
 _TABLE_ACRONYM = re.compile(
     r"^(?:[A-Za-z]"
@@ -3737,6 +4667,17 @@ def _translate_body(markdown, cancel, session):
         # Disambiguate standalone table row/column header `Times` when sibling cells
         # in the same `<tr>` contain timestamp/duration units (e.g. `0s`, `2s`, `58.8s`).
         heading = content.strip("*_")
+        label = _INDEX_LABEL.fullmatch(heading)
+        if label:
+            kind = "表" if label[1].lower() == "table" else "图"
+            pieces[i] = line.replace(heading, f"{kind} {label[2]}", 1)
+            continue
+        total = _TOTAL_LABEL.fullmatch(heading)
+        if (total and total[1] not in _ALLCAPS_WORDS and _is_table_cell(pieces, i, saved)
+                and re.fullmatch(r"[A-Z]{2,5}", total[1]) and _MARKER.search(heading)
+                and all(_role(saved[int(m[2:-1])]) == "unit" for m in _MARKER.findall(heading))):
+            pieces[i] = line.replace(heading, re.sub(r"(?i)^total\b", "总", heading), 1)
+            continue
         if heading.lower() in ("times", "time") and (
                 (_is_table_cell(pieces, i, saved) and _row_has_time_units(pieces, i, saved))
                 or _markdown_time_header(pieces,i,saved)):
@@ -3766,20 +4707,39 @@ def _translate_body(markdown, cancel, session):
     if not lines:
         return _MARKER.sub(lambda m: saved[int(m[0][2:-1])], "".join(pieces))
     cleaned_lines = [_glossary.clean_broken_hyphens(line) for line in lines]
-    # Deduplicate repeated short marker-free lines (e.g. duplicate headings like
-    # "Abbreviations", repeated axis labels, or repeated table cells) so the model
-    # never collapses identical lines and triggers structure-mismatch retries.
-    unique_lines, line_map, seen_short = [], [], {}
+    # Deduplicate repeated short lines (including short table headers whose
+    # inline `⟦X...⟧` placeholders restore to identical spans, such as repeated
+    # `MHC of PVG/MW` across Tables I–III) so the model never collapses or
+    # inconsistently echoes identical cells.
+    unique_lines, line_map, line_remaps, seen_short = [], [], [], {}
     for line in cleaned_lines:
-        if len(line) <= 120 and not _MARKER.search(line):
-            pos = seen_short.get(line)
-            if pos is None:
+        ms = _MARKER.findall(line)
+        can_dedup = (
+            len(line) <= 120
+            and "⟦B" not in line
+            and len(ms) == len(set(ms)) <= 4
+            and not any(m in private_markers for m in ms)
+            and all(int(m[2:-1]) < len(saved) for m in ms)
+        )
+        if can_dedup:
+            dedup_key = (
+                _MARKER.sub("\ue000", line),
+                tuple(saved[int(m[2:-1])] for m in ms),
+            )
+            hit = seen_short.get(dedup_key)
+            if hit is None:
                 pos = len(unique_lines)
-                seen_short[line] = pos
+                seen_short[dedup_key] = (pos, ms)
                 unique_lines.append(line)
-            line_map.append(pos)
+                line_map.append(pos)
+                line_remaps.append(None)
+            else:
+                pos, canon_ms = hit
+                line_map.append(pos)
+                line_remaps.append(dict(zip(canon_ms, ms)) if ms and canon_ms != ms else None)
         else:
             line_map.append(len(unique_lines))
+            line_remaps.append(None)
             unique_lines.append(line)
     session.prepare(cancel)
     session.saved = saved
@@ -3816,13 +4776,29 @@ def _translate_body(markdown, cancel, session):
             if int(m[0][2:-1]) < len(session.saved) else m[0], raw_source))
 
     recovered = {}
-    for i, raw_source, pos in zip(indexes, lines, line_map, strict=True):
+    for i, raw_source, pos, mk_remap in zip(indexes, lines, line_map, line_remaps, strict=True):
         target = translated_unique[pos]
+        canon_source = unique_lines[pos]
         if target is None or _large_untranslated_english(target):
             if pos not in recovered:
                 was_fallback = target is None
                 recovery_mark = len(getattr(session, "last_review_items", ()))
-                recovered[pos] = _retry_large_english(raw_source, session.model, cancel, session)
+                force_table_phrase = bool(
+                    target is None
+                    and _is_table_cell(pieces, i, saved)
+                    and re.search(
+                        r"\b(?:of|with|without|in|on|at|for|from|by|under|over|per|vs\.?|versus)\b",
+                        _MARKER.sub(" ", canon_source),
+                        re.I,
+                    )
+                )
+                session._force_short_retry = force_table_phrase
+                try:
+                    recovered[pos] = _retry_large_english(
+                        canon_source, session.model, cancel, session
+                    )
+                finally:
+                    session._force_short_retry = False
                 partial_failures = list(getattr(session, "_last_large_failed", ()) or ())
                 session._last_large_failed = []
                 if hasattr(session, "last_review_items"):
@@ -3867,6 +4843,8 @@ def _translate_body(markdown, cancel, session):
             # original text (including every formula/code span) untouched.
             record_final_review(pos, raw_source)
             continue
+        if mk_remap:
+            target = _MARKER.sub(lambda m: mk_remap.get(m.group(), m.group()), target)
         if electrical and _is_table_cell(pieces,i,saved):
             cost = re.fullmatch(r"(Power|Energy) cost\s+(⟦X\d+⟧)\s*\((⟦X\d+⟧)\)",raw_source,re.I)
             point = re.fullmatch(r"(⟦X\d+⟧)\s+at\s+(⟦X\d+⟧)\s*=\s*(⟦X\d+⟧)",raw_source)
@@ -3904,19 +4882,28 @@ class TranslationSession:
             import settings_store
             settings = settings_store.get()
         self.discipline = settings.get("discipline", disciplines.DEFAULT)
+        if self.discipline not in disciplines.PROFILES:
+            self.discipline = disciplines.DEFAULT
         saved = settings.get("profiles", {}).get(self.discipline, {})
         profile = disciplines.profile_values(self.discipline, saved)
+        preset = disciplines.PROFILES[self.discipline]
         self.base_prompt = profile["prompt"] if "profiles" in settings else settings.get("prompt") or profile["prompt"]
         self.corrections_enabled = profile["enabled"]
         # Per-discipline, UI-editable literal labels and completion rules.
         # Universal publisher metadata/name handling stays in code; these are
         # the subject-owned additions and never bleed into another preset.
-        self.keep_labels = disciplines.parse_keep_labels(profile.get("keep_labels", ""))
-        self.term_fixes = disciplines.parse_term_fixes(profile.get("term_fixes", ""))
+        try:
+            self.keep_labels = disciplines.parse_keep_labels(profile.get("keep_labels", ""))
+        except ValueError:
+            self.keep_labels = disciplines.parse_keep_labels(preset.keep_labels)
+        try:
+            self.term_fixes = disciplines.parse_term_fixes(profile.get("term_fixes", ""))
+        except ValueError:
+            self.term_fixes = disciplines.parse_term_fixes(preset.term_fixes)
         self.electrical_rules = self.discipline == disciplines.DEFAULT and self.corrections_enabled
         extra_abbrs = ("HV/MV", "MV/LV", "HV/LV") if self.discipline == disciplines.DEFAULT else ()
         self.abbreviations = frozenset(
-            ["RMSE", "MAE", *extra_abbrs, *disciplines.PROFILES[self.discipline].abbreviations.split()]
+            ["RMSE", "MAE", *extra_abbrs, *preset.abbreviations.split()]
         )
         self._rules = profile["rules"] if self.corrections_enabled else ""
         self.corrections = self._active_rules(self.base_prompt)
@@ -3948,8 +4935,12 @@ class TranslationSession:
         if not self._rules:
             return ()
         from glossary import parse_prompt_glossary
-        return disciplines.parse_rules(self._rules, preset=disciplines.PROFILES[self.discipline].rules,
-                                       terms=parse_prompt_glossary(prompt))
+        preset_rules = disciplines.PROFILES[self.discipline].rules
+        terms = parse_prompt_glossary(prompt)
+        try:
+            return disciplines.parse_rules(self._rules, preset=preset_rules, terms=terms)
+        except ValueError:
+            return disciplines.parse_rules(preset_rules, preset=preset_rules, terms=terms) if preset_rules else ()
 
     def charge_retry(self, reason):
         if self.retries>=MAX_RETRIES:
@@ -3962,6 +4953,7 @@ class TranslationSession:
     def new_document(self):
         self.in_references = False
         self.fence = None
+        self._fallback_texts = []
         if self.prompt != self.base_prompt:
             self.prompt = self.base_prompt
             self.corrections = self._active_rules(self.prompt)
@@ -4009,6 +5001,7 @@ class TranslationSession:
         self.last_warnings = []
         self.last_notices = []
         self.last_review_items = []
+        self._fallback_texts = []
         output = []
         self.preview = _Preview(self.on_preview) if self.on_preview else None
         scope = _active_session.set(self)
@@ -4018,13 +5011,10 @@ class TranslationSession:
                 translated = text if keep else _translate_body(text, cancel, self)
                 if not keep:
                     translated = _glossary.finish_translation_terms(translated)
-                    warning_text = translated
-                    for fallback in getattr(self, "_fallback_texts", ()):
-                        if fallback:
-                            warning_text = warning_text.replace(fallback, " ")
-                    for label in getattr(self, "keep_labels", ()):
-                        if label:
-                            warning_text = warning_text.replace(label, " ")
+                    warning_text = disciplines.strip_warning_spans(
+                        translated, getattr(self, "_fallback_texts", ()), ignore_case=False)
+                    warning_text = disciplines.strip_warning_spans(
+                        warning_text, getattr(self, "keep_labels", ()), ignore_case=True)
                     for w in _glossary.find_untranslated_english_words(warning_text, min_len=3, include_short=True, source=text):
                         if w not in self.last_warnings:
                             self.last_warnings.append(w)
@@ -4037,6 +5027,7 @@ class TranslationSession:
             self.preview = None
             self.saved = []
             self.private_markers = set()
+            self._fallback_texts = []
             _active_session.reset(scope)
 
 

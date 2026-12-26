@@ -84,7 +84,6 @@ def build():
                             "/resource:"+str(payload)+",app.zip","/out:"+str(exe),str(prog),str(manager)],check=True)
             output.append(hash_file(exe)+"  "+exe.name)
             print(output[-1],flush=True)
-        output.append(hash_file(patch)+"  "+patch.name)
     (OUT/"SHA256SUMS.txt").write_text("\n".join(output)+"\n",encoding="ascii",newline="\n")
 
 

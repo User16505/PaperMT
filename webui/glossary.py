@@ -1088,20 +1088,21 @@ _ORDINAL_STAGE_NOUN_RE = re.compile(
 _ORDINAL_HAS_CLASSIFIER_RE = re.compile(
     r"^(?:个|台|条|支|路|相|次|步|层|阶|项|代|轮|段|节|章|时段|时刻|时间步|区间|阶段|周期)"
 )
+_ORDINAL_FOLLOW_PAT = r"(?:[\u4e00-\u9fff]|⟦X\d{1,8}⟧|[A-Z]{2,}[A-Za-z0-9-]*)"
 _MATH_ORDINAL_IN_RE = re.compile(
-    rf"在\s*({_ORDINAL_TOKEN_PAT})\s*-\s*(?:th|st|nd|rd)\s*(?=[\u4e00-\u9fff])",
+    rf"在\s*({_ORDINAL_TOKEN_PAT})\s*-\s*(?:th|st|nd|rd)\s*(?={_ORDINAL_FOLLOW_PAT})",
     re.IGNORECASE,
 )
 _MATH_ORDINAL_DI_RE = re.compile(
-    rf"第\s*({_ORDINAL_TOKEN_PAT})\s*-?\s*(?:th|st|nd|rd)\s*(?=[\u4e00-\u9fff])",
+    rf"第\s*({_ORDINAL_TOKEN_PAT})\s*-?\s*(?:th|st|nd|rd)\s*(?={_ORDINAL_FOLLOW_PAT})",
     re.IGNORECASE,
 )
 _MATH_ORDINAL_BARE_RE = re.compile(
-    rf"(?<![第A-Za-z0-9])({_ORDINAL_TOKEN_PAT})\s*-\s*(?:th|st|nd|rd)\s*(?=[\u4e00-\u9fff])",
+    rf"(?<![第A-Za-z0-9])({_ORDINAL_TOKEN_PAT})\s*-\s*(?:th|st|nd|rd)\s*(?={_ORDINAL_FOLLOW_PAT})",
     re.IGNORECASE,
 )
 _MATH_ORDINAL_LEAK_DETECT_RE = re.compile(
-    rf"({_ORDINAL_TOKEN_PAT})\s*-\s*(?:th|st|nd|rd)(?=\s*[\u4e00-\u9fff])",
+    rf"({_ORDINAL_TOKEN_PAT})\s*-\s*(?:th|st|nd|rd)(?=\s*(?:[\u4e00-\u9fff]|[A-Z]{{2,}}[A-Za-z0-9-]*\s*[\u4e00-\u9fff]))",
     re.IGNORECASE,
 )
 
@@ -1148,6 +1149,9 @@ def to_simplified_chinese(md: str) -> str:
 
 
 def _rewrite_math_ordinals(seg: str) -> str:
+    def _trail_space(after: str) -> str:
+        return " " if (after and not re.match(r"[\u4e00-\u9fff]", after)) else ""
+
     def _rep_in(m: re.Match) -> str:
         after = seg[m.end():].lstrip()
         # A classifier/stage noun already present after the ordinal (e.g.
@@ -1156,23 +1160,32 @@ def _rewrite_math_ordinals(seg: str) -> str:
             unit = ""
         else:
             unit = "个"
-        return f"在第 {m.group(1)} {unit}".rstrip() + (" " if not unit else "")
+        return f"在第 {m.group(1)} {unit}".rstrip() + (" " if not unit else _trail_space(after))
 
     def _rep_di(m: re.Match) -> str:
         after = seg[m.end():].lstrip()
         if _ORDINAL_HAS_CLASSIFIER_RE.match(after):
             return f"第 {m.group(1)} "
-        return f"第 {m.group(1)} 个"
+        return f"第 {m.group(1)} 个" + _trail_space(after)
 
     def _rep_bare(m: re.Match) -> str:
         after = seg[m.end():].lstrip()
+        if not re.match(r"[\u4e00-\u9fff]", after):
+            # When followed by an acronym or inline marker (e.g. `$k$-th EV` or
+            # `⟦X1⟧-th ⟦X2⟧`), require Chinese context on the same sentence so
+            # untouched pure-English fallback sentences stay verbatim.
+            clause_before = re.split(r"[\r\n.!?。！？]", seg[:m.start()])[-1]
+            after_label = re.sub(r"^(?:⟦X\d{1,8}⟧|[A-Z]{2,}[A-Za-z0-9-]*)s?[ \t]*", "", after)
+            if not (_CJK_RE.search(clause_before) or re.match(r"[\u4e00-\u9fff，。；：、）)]", after_label)):
+                return m.group(0)
         if _ORDINAL_HAS_CLASSIFIER_RE.match(after):
             return f"第 {m.group(1)} "
-        return f"第 {m.group(1)} 个"
+        return f"第 {m.group(1)} 个" + _trail_space(after)
 
     seg = _MATH_ORDINAL_IN_RE.sub(_rep_in, seg)
     seg = _MATH_ORDINAL_DI_RE.sub(_rep_di, seg)
     seg = _MATH_ORDINAL_BARE_RE.sub(_rep_bare, seg)
+    seg = re.sub(r"([\u4e00-\u9fff])[ \t]+(?=第\s*(?:\$|\\\(|⟦X))", r"\1", seg)
     return seg
 
 
@@ -1242,6 +1255,16 @@ def refine_translation(source, target, saved, *, electrical=True, term_fixes=Non
     def literal(marker):
         index = int(marker[2:-1])
         return saved[index] if index < len(saved) else ""
+
+    # "$k$-th EV" may lose both "-th" and 第, turning an index into a
+    # count. Require the exact index/noun pair from the source, not just 个.
+    for index, noun in re.findall(r"(⟦X\d+⟧)\s*-\s*(?:th|st|nd|rd)\s+(⟦X\d+⟧)", source):
+        if not re.fullmatch(r"\$\s*[a-zA-Z]\s*\$|\\\(\s*[a-zA-Z]\s*\\\)", literal(index)):
+            continue
+        if not re.fullmatch(r"[A-Z][A-Za-z0-9-]*", literal(noun)):
+            continue
+        target = re.sub(rf"(第\s*)?{re.escape(index)}\s*个\s*{re.escape(noun)}",
+                        f"第 {index} 个 {noun}", target)
 
     if electrical:
         target = _electrical_corrections(source, target, literal)
@@ -1402,6 +1425,34 @@ def _electrical_corrections(source, target, literal):
         target = re.sub(r"\s*\bconditioning\b\s*", "调节", target, flags=re.I)
     if re.search(r"\bfeeders?\b", source, re.I):
         target = re.sub(r"\s*(?<![A-Za-z0-9_])feeders?(?![A-Za-z0-9_])\s*", "馈线", target, flags=re.I)
+    bus_indices = set(re.findall(r"\b(?:bus(?:es)?|nodes?)\s+(⟦X\d+⟧)", source, re.I))
+    if bus_indices:
+        _single_var_math = re.compile(r"^(?:\$|\\\()\s*[A-Za-z](?:_(?:\{[^{}]+\}|[A-Za-z0-9]))?\s*(?:\$|\\\))$")
+
+        def _strip_dup_bus_idx(m):
+            letter, mk = m.group(1), m.group(2)
+            if (mk in bus_indices and _single_var_math.fullmatch(literal(mk).strip())
+                    and not re.search(rf"(?<![A-Za-z0-9_]){re.escape(letter)}\s*{re.escape(mk)}", source)):
+                return mk
+            return m.group(0)
+
+        def _strip_dup_bus_idx_after(m):
+            noun, letter, mk = m.group(1), m.group(2), m.group(3)
+            if (mk in bus_indices and _single_var_math.fullmatch(literal(mk).strip())
+                    and not re.search(rf"(?<![A-Za-z0-9_]){re.escape(letter)}\s*{re.escape(mk)}", source)):
+                return f"{noun} {mk}"
+            return m.group(0)
+
+        target = re.sub(
+            r"(?<![A-Za-z0-9_\\$])([a-z])[ \t]*(⟦X\d+⟧)(?=[ \t]*(?:母线|节点))",
+            _strip_dup_bus_idx,
+            target,
+        )
+        target = re.sub(
+            r"(母线|节点)[ \t]*([a-z])[ \t]+(⟦X\d+⟧)(?![A-Za-z0-9_])",
+            _strip_dup_bus_idx_after,
+            target,
+        )
     if re.search(r"\bbus(?:es)?\b", source, re.I):
         target = re.sub(r"\bbus\s+([a-z])\)", r"母线\1）", target, flags=re.I)
         target = re.sub(r"\bbus\s+([a-z])\b", r"母线\1", target, flags=re.I)

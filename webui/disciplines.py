@@ -409,6 +409,21 @@ def correct(source, target, rules):
     return target
 
 
+def strip_warning_spans(text, spans, *, ignore_case=False):
+    """Remove known retained blocks or technical labels without slicing substrings inside longer words."""
+    if not text or not spans:
+        return text
+    flags = re.IGNORECASE if ignore_case else 0
+    for span in sorted({s for s in spans if isinstance(s, str) and s}, key=len, reverse=True):
+        pat = re.escape(span)
+        if span[0].isascii() and (span[0].isalnum() or span[0] == "_"):
+            pat = r"(?<![A-Za-z0-9_])" + pat
+        if span[-1].isascii() and (span[-1].isalnum() or span[-1] == "_"):
+            pat += r"(?![A-Za-z0-9_])"
+        text = re.sub(pat, " ", text, flags=flags)
+    return text
+
+
 def profile_values(key, override):
     p = PROFILES[key]
     return {"prompt": override.get("prompt") or p.prompt,

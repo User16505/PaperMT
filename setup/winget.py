@@ -6,7 +6,7 @@ import sys
 REPO = "https://github.com/User16505/PaperMT"
 VERSION = "1.0.0-Beta.2"
 TAG = f"v{VERSION}"
-SCHEMA = "1.10.0"
+SCHEMA = "1.28.0"
 EDITIONS = {
     "Hybrid": ("Vulkan-capable integrated or entry-level graphics. CPU OCR and Vulkan translation. Allow 12 GB.",
                "适合支持 Vulkan 的核显或入门显卡。CPU 识别，显卡翻译。请预留 12 GB。"),

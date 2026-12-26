@@ -245,10 +245,9 @@ def save(token, n, revision, md):
             try:
                 keep_labels = disciplines.parse_keep_labels(profile.get("keep_labels", ""))
             except ValueError:
-                keep_labels = ()
-            warning_text = md
-            for label in keep_labels:
-                warning_text = warning_text.replace(label, " ")
+                keep_labels = disciplines.parse_keep_labels(
+                    disciplines.PROFILES[discipline].keep_labels)
+            warning_text = disciplines.strip_warning_spans(md, keep_labels, ignore_case=True)
             warnings = _glossary.find_untranslated_english_words(
                 warning_text, min_len=3, include_short=True, source=source_row[0])
         # Once a retained-original block has actually been translated by hand,
@@ -662,23 +661,35 @@ class _Job:
                 source = layout_postprocess.strip_edge_headers_from_page(
                     raw_source, top_edge_keys, bot_edge_keys
                 )
+                # Publisher-layout & math repairs run on `clean_nxt` before a
+                # fragment is pulled into `translation_joins`, so normalize
+                # `source` first before stripping `incoming` (keeping legacy
+                # pre-normalized and pure-scan late-header fallbacks).
+                normalized_source = layout_postprocess.normalize_front_matter_layout(source)
                 if self.follow:
                     self.scan_inputs[item[:2]] = (item[2],item[3]+1,top,bot)
                 if incoming:
-                    stripped_source = _try_without_fragment(source, incoming)
-                    if stripped_source is None:
-                        # In pure-scan follow mode, Page N-1 may have pulled a top edge line
-                        # before Page N+1 reached the 3-page running-header threshold.
-                        raw_without = _without_fragment(raw_source, incoming)
-                        source = layout_postprocess.strip_edge_headers_from_page(
-                            raw_without, top_edge_keys, bot_edge_keys
-                        )
+                    stripped_source = _try_without_fragment(normalized_source, incoming)
+                    if stripped_source is not None:
+                        source = layout_postprocess.normalize_front_matter_layout(stripped_source)
                     else:
-                        source = stripped_source
-                # Publisher-layout repairs (especially multi-part nomenclature
-                # tables) must be applied before deciding whether this page
-                # continues at its tail to the next OCR page.
-                source = layout_postprocess.normalize_front_matter_layout(source)
+                        stripped_legacy = _try_without_fragment(source, incoming)
+                        if stripped_legacy is not None:
+                            source = layout_postprocess.normalize_front_matter_layout(stripped_legacy)
+                        else:
+                            # In pure-scan follow mode, Page N-1 may have pulled a top edge line
+                            # before Page N+1 reached the 3-page running-header threshold.
+                            norm_raw = layout_postprocess.normalize_front_matter_layout(raw_source)
+                            raw_without = _try_without_fragment(norm_raw, incoming)
+                            if raw_without is None:
+                                raw_without = _without_fragment(raw_source, incoming)
+                            source = layout_postprocess.normalize_front_matter_layout(
+                                layout_postprocess.strip_edge_headers_from_page(
+                                    raw_without, top_edge_keys, bot_edge_keys
+                                )
+                            )
+                else:
+                    source = normalized_source
                 next_key = (self.token, self.number+1)
                 need_next = (next_key in scheduled or previous_join is not None) and (
                     layout_postprocess.ends_mid_sentence(source)
@@ -823,9 +834,11 @@ class _Job:
                 if not (t-top or b-bot or t-seen_top or b-seen_bot):
                     continue
                 raw = _check(c,(doc,n,rev,written),read=True)
-                clean = lp.strip_edge_headers_from_page(raw,t,b)
-                changed = clean != lp.strip_edge_headers_from_page(raw,top,bot)
-                preview_changed = clean != lp.strip_edge_headers_from_page(raw,seen_top,seen_bot)
+                clean = lp.normalize_front_matter_layout(lp.strip_edge_headers_from_page(raw,t,b))
+                changed = clean != lp.normalize_front_matter_layout(
+                    lp.strip_edge_headers_from_page(raw,top,bot))
+                preview_changed = clean != lp.normalize_front_matter_layout(
+                    lp.strip_edge_headers_from_page(raw,seen_top,seen_bot))
                 if not changed and not preview_changed:
                     continue
                 if changed:
@@ -833,7 +846,8 @@ class _Job:
                 if (doc,n-1) in self.scan_inputs:
                     prev = c.execute("SELECT md FROM results WHERE doc=? AND number=?",(doc,n-1)).fetchone()
                     prev_clean = (
-                        lp.strip_edge_headers_from_page(prev[0], *lib.margin_keys(c, doc, n - 1))
+                        lp.normalize_front_matter_layout(
+                            lp.strip_edge_headers_from_page(prev[0], *lib.margin_keys(c, doc, n - 1)))
                         if prev and prev[0] else ""
                     )
                     if _join(c,doc,n-1) or (
@@ -848,7 +862,8 @@ class _Job:
                     elif lp.ends_mid_sentence(clean):
                         nxt = c.execute("SELECT md FROM results WHERE doc=? AND number=?",(doc,n+1)).fetchone()
                         if nxt and nxt[0]:
-                            right = lp.strip_edge_headers_from_page(nxt[0],*lib.margin_keys(c,doc,n+1))
+                            right = lp.normalize_front_matter_layout(
+                                lp.strip_edge_headers_from_page(nxt[0],*lib.margin_keys(c,doc,n+1)))
                             if lp.extract_cross_page_continuation(
                                 clean, right, native=_native_prose(doc, n + 1), translating=True
                             ):

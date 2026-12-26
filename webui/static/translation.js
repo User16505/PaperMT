@@ -29,6 +29,7 @@ function paintTranslationDraft(){
   $('empty').hidden=paper.hidden=editor.hidden=$('staleTranslation').hidden=true;
   for(const k of ['preview','code','copy'])$(k).disabled=true;
   $('stats').textContent=v.repair?'实时译文 · 正在核对公式与格式':'实时译文 · 完成后排版';
+  $('savePage').hidden=$('savePage').disabled=true;
   $('saveState').textContent='尚未保存';
   $('saveState').title='停止任务将丢弃本页草稿，原有译文保留';
   if(v.box.hidden){
@@ -230,9 +231,11 @@ function paintReviewDetails(notes,notices,reviewItems){
 
 let locateTimer=0;
 function previewLocateBlocks(){
-  const selector='p,li,td,th,h1,h2,h3,h4,h5,h6,blockquote,.paper-block';
+  // OCR often emits centered table/figure labels as bare top-level <div>
+  // blocks. They are real preview targets even though they are not prose tags.
+  const selector='p,li,td,th,h1,h2,h3,h4,h5,h6,blockquote,.paper-block,.paper>div';
   return [...paper.querySelectorAll(selector)].filter(el=>!el.closest('svg')&&
-    ![...el.children].some(child=>child.matches('p,li,td,th,h1,h2,h3,h4,h5,h6,blockquote,.paper-block')));
+    ![...el.children].some(child=>child.matches('p,li,td,th,h1,h2,h3,h4,h5,h6,blockquote,.paper-block,.paper>div')));
 }
 function highlightPreviewBlock(block){
   if(!block)return;
@@ -260,6 +263,57 @@ function findNoticeBlock(item,items){
   const blocks=previewLocateBlocks();
   const hay=blocks.map(block=>locatePlain(block.textContent));
   const needle=locatePlain(item?.locator||'');
+  const variants=[needle];
+  // A retained-English caption (TABLE IX) and its translated label (表 IX)
+  // are the same visual anchor. Also accept the reverse direction.
+  for(const [pattern,replacement] of [
+    [/^(?:table|tab)\s+([a-z0-9]+)\b/,'表 $1'],
+    [/^(?:figure|fig)\s+([a-z0-9]+)\b/,'图 $1'],
+    [/^表\s*([a-z0-9]+)/,'table $1'],
+    [/^图\s*([a-z0-9]+)/,'figure $1'],
+  ]){
+    const match=needle.match(pattern);
+    if(match){
+      variants.push(needle.replace(pattern,replacement));
+      // Chinese captions are often typeset without a space ("表IX").
+      if(replacement.startsWith('表'))variants.push(replacement.replace(' ','').replace('$1',match[1]));
+    }
+  }
+  const captionLocator=/^(?:table|tab|figure|fig|表|图)\s*[a-z0-9]+\b/.test(needle);
+  const captionBlock=block=>{
+    const raw=(block.textContent||'').replace(/\s+/g,' ').trim();
+    return raw.length>0&&raw.length<=320&&
+      /^(?:TABLE|TAB\.?|表|FIGURE|FIG\.?|图)\s*(?:[IVXLCDM]+|\d+)(?:\b|[\s.:：、-])/i.test(raw);
+  };
+  const phraseHit=(text,part)=>{
+    for(let at=text.indexOf(part);at>=0;at=text.indexOf(part,at+1)){
+      const before=at?text[at-1]:' ',after=text[at+part.length]||' ';
+      if(!/[a-z0-9]/.test(before)&&!/[a-z0-9]/.test(after))return true;
+    }
+    return false;
+  };
+  const search=(pool,texts)=>{
+    for(const variant of [...new Set(variants)]){
+      const tokens=variant.split(' ').filter(Boolean);
+      for(const count of [tokens.length,12,8,5,3,2]){
+        if(count<1||count>tokens.length)continue;
+        const part=tokens.slice(0,count).join(' ');
+        const hit=texts.findIndex(text=>phraseHit(text,part));
+        if(hit>=0)return pool[hit];
+      }
+    }
+    return null;
+  };
+  if(needle&&captionLocator){
+    // Prefer the actual caption block over a prose reference such as
+    // "汇总于表 IX" or an earlier "见表 X" in the body.
+    const captions=blocks.filter(captionBlock);
+    const found=search(captions,captions.map(block=>locatePlain(block.textContent)));
+    if(found)return found;
+    const any=search(blocks,hay);
+    if(any)return any;
+    return null;
+  }
   if(needle){
     const tokens=needle.split(' ').filter(Boolean);
     for(const count of [tokens.length,12,8,5,3,2]){
@@ -358,7 +412,7 @@ async function syncTranslation(oldJob,oldDoc){
     a.stale=r.stale;a.warnings=r.warnings||[];a.notices=r.notices||[];a.review_items=r.review_items||[];a.joined_into=r.joined_into;a.empty=!!r.empty;paint();return;
   }
   active={...a,...r,warnings:r.warnings||[],notices:r.notices||[],review_items:r.review_items||[],joined_into:r.joined_into,reviewFrom:0,reviewNoticeFrom:0};delete active.md;
-  editor.value=r.md||'';editor.scrollTop=0;content.scrollTop=0;
+  setEditorText(r.md||'');editor.scrollTop=0;content.scrollTop=0;
   paint();await render();
 }
 function setVersionButtons(name,zh,rows){

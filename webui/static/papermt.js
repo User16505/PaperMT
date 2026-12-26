@@ -78,6 +78,7 @@ function initSubjectMenu(){
 }
 function reflectPreferences(prefs){
   paperPrefs=prefs;
+  setAutoSave(prefs.auto_save!==false);
   appearance(prefs.theme,true);
   paintSubjectMenu(prefs);
   fillSubjects($('trSubject'),prefs);
@@ -178,6 +179,7 @@ async function openPreferences(section){
   showSubject(paperPrefs.discipline);editPanel(false);
   $('skipReferences').checked=paperPrefs.skip_references;
   $('formulaImageFallback').checked=paperPrefs.formula_image_fallback!==false;
+  $('autoSave').checked=paperPrefs.auto_save!==false;
   $('engineRoot').value='';
   displayPaths(paperPrefs.paths,paperPrefs.issues);
   showPreferences(section);
@@ -199,7 +201,8 @@ async function savePreferences(){
     const prefs=await api('/api/settings','PUT',{
       revision:paperPrefs.revision,theme:document.documentElement.dataset.mode,
       discipline,profile_edits,prompt:profileDrafts[discipline].prompt,
-      skip_references:$('skipReferences').checked,formula_image_fallback:$('formulaImageFallback').checked,paths
+      auto_save:$('autoSave').checked,skip_references:$('skipReferences').checked,
+      formula_image_fallback:$('formulaImageFallback').checked,paths
     });
     reflectPreferences(prefs);announcePreferences();$('info').close();
     toast(translating()?'已保存，当前任务沿用原预设':'已保存 · '+prefs.profiles[discipline].name);

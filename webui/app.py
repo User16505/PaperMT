@@ -396,6 +396,7 @@ class Preferences(BaseModel):
     prompt: str = Field(max_length=24000)
     skip_references: bool
     formula_image_fallback: bool | None = None
+    auto_save: bool | None = None
     paths: dict[str,str]
     revision: int = Field(ge=0)
     discipline: str | None = None
@@ -413,6 +414,7 @@ def preference_view(values):
             "default_prompt":profiles[key]["default_prompt"],"skip_references":values["skip_references"],
             "discipline":key, "profiles":profiles, "original_prompt":values["original_prompt"],
             "formula_image_fallback":values.get("formula_image_fallback", True),
+            "auto_save":values.get("auto_save", True),
             "revision":values["revision"],"defaults":prefs.DEFAULTS,
             "paths":{k:values[k] for k in prefs.DEFAULTS},"issues":prefs.validate_paths(values)}
 
@@ -499,6 +501,7 @@ def change_preferences(body: Preferences):
                 values=prefs.save({**paths,"theme":body.theme,
                        **({"formula_image_fallback":body.formula_image_fallback}
                           if body.formula_image_fallback is not None else {}),
+                       **({"auto_save":body.auto_save} if body.auto_save is not None else {}),
                        "discipline":key,"profiles":profiles,
                        "skip_references":body.skip_references},body.revision)
             except (ValueError,OSError) as exc:
@@ -745,8 +748,9 @@ def group_markdown(gid: str, partial: bool = False, version: Version = "original
     if clean:
         import markdown_export as me
         pages = me.prepare_export_pages(pages)
-    # The raw page API is also used for the single-file HTML preview.
-    # Only the explicit Markdown download above is a file attachment.
+        return Response("\n\n".join(p.strip("\r\n") for p in pages if p.strip()),
+                        media_type="text/plain; charset=utf-8")
+    # The raw page API preserves explicit page breaks across per-page records.
     return Response(lib.PAGE_BREAK.join(pages), media_type="text/plain; charset=utf-8")
 
 
@@ -878,6 +882,8 @@ def markdown(token: str, partial: bool = False, version: Version = "original", n
     if clean:
         import markdown_export as me
         pages = me.prepare_export_pages(pages)
+        return Response("\n\n".join(p.strip("\r\n") for p in pages if p.strip()),
+                        media_type="text/plain; charset=utf-8")
     return Response(lib.PAGE_BREAK.join(pages), media_type="text/plain; charset=utf-8")
 
 

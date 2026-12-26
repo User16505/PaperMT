@@ -27,7 +27,7 @@ def get():
     with _lock:
         data = {"theme": "light", "prompt": "", "skip_references": True,
                 "discipline": disciplines.DEFAULT, "profiles": {}, "original_prompt": "",
-                "formula_image_fallback": True, "revision": 0, **DEFAULTS}
+                "formula_image_fallback": True, "auto_save": True, "revision": 0, **DEFAULTS}
         if FILE.exists():
             saved = json.loads(FILE.read_text("utf-8-sig"))
             data.update({k: saved[k] for k in data if k in saved})

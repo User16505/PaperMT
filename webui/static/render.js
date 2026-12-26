@@ -100,8 +100,13 @@
   md.renderer.rules.paper_math = (tokens, i) =>
     '<span data-eq="1">' + escape(tokens[i].content) + '</span>';
   // PaddleOCR uses raw HTML tables, including math in headers and data cells.
-  md.renderer.rules.html_block = (tokens, i, options, env) =>
-    md.renderInline(tokens[i].content, env);
+  // Keep raw <pre> code blocks and HTML comments out of inline Markdown/TeX parsing.
+  md.renderer.rules.html_block = (tokens, i, options, env) => {
+    const raw = tokens[i].content;
+    if (/^\s*<pre(?=[>\s])/i.test(raw)) return raw;
+    if (/^\s*<!--[\s\S]*?-->\s*$/.test(raw)) return '';
+    return md.renderInline(raw, env);
+  };
 
   const allowedHTML = {
     ALLOWED_TAGS: ('p div span br hr h1 h2 h3 h4 h5 h6 b i u em strong s del ins small mark ' +

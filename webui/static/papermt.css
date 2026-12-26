@@ -112,3 +112,15 @@
  .top{gap:5px}
  .top #past,.top #statsBtn,.top #settings{width:29px;min-width:29px;padding:0}
 }
+.foot #stats{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#savePage,#saveState{flex:none}
+#savePage{height:27px;padding:0 10px;gap:5px;margin-left:4px;border-radius:6px}
+#saveState.pending{color:var(--blue)}
+#unsavedChanges .actions{flex-wrap:wrap}
+#discardEdits{margin-right:auto}
+@media(max-width:800px){
+ #toast{bottom:96px}
+ #unsavedChanges{padding:18px}
+ #unsavedChanges .actions{gap:6px}
+ #unsavedChanges button{padding:0 10px}
+}

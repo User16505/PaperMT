@@ -90,6 +90,23 @@ assert not reconfigured_guard.called
 assert not translation_api._slot.locked()
 print("PASS settings: valid engine paths save, translation reconfig guarded and atomic")
 
+# Markdown preferences are independent of model selection and old clients.
+view, body = current_body()
+assert view["auto_save"] is True
+body.auto_save = False
+with patch.object(app.work, "_stop_engine") as stopped, patch.object(app.translator, "reconfigure") as reconfigured:
+    saved = app.change_preferences(body)
+    assert saved["auto_save"] is False and prefs.get()["auto_save"] is False
+    quick = app.quick_preferences(app.QuickPreferences(theme="dark", revision=saved["revision"]))
+    assert quick["auto_save"] is False
+    _, legacy = current_body()
+    assert legacy.auto_save is None and app.change_preferences(legacy)["auto_save"] is False
+    _, body = current_body()
+    body.auto_save = True
+    assert app.change_preferences(body)["auto_save"] is True
+    assert not stopped.called and not reconfigured.called
+print("PASS Markdown autosave defaults, persistence and legacy settings")
+
 # ---------------------------------------------------------------------------
 # 2) Common sections after References must be translated again.
 # ---------------------------------------------------------------------------

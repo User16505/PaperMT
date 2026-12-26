@@ -1,6 +1,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const icons = {
+  save:'M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM7 3v6h9V3M7 21v-7h10v7',
   sun:'M16.5 12a4.5 4.5 0 1 1-9 0 4.5 4.5 0 1 1 9 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5',
   moon:'M20.8 14.3A9 9 0 0 1 9.7 3.2a9 9 0 1 0 11.1 11.1Z',
   leaf:'M6 18C.8 11.8 5.5 5.5 12.2 5.2c3.4-.2 5.3-.4 8-2.2.5 3.4 1.7 11.8-3.8 15.2C12.7 20.6 8.5 20.1 6 18Zm-3 3 11.5-10.5',
@@ -56,7 +57,8 @@ function toast(msg,ms=3000) {
   el.textContent=msg;el.hidden=false;clearTimeout(toastTimer);
   toastTimer=setTimeout(()=>el.hidden=true,ms);
 }
-function fail(err) {toast(err.message || String(err),5500)}
+const editCancelled=Symbol('editCancelled');
+function fail(err) {if(err!==editCancelled)toast(err.message || String(err),5500)}
 function ui(fn) {return async (...args)=>{try{return await fn(...args)}catch(e){fail(e)}}}
 async function api(url,method='GET',body,type='json') {
   const opt={method,headers:{'X-Workbench':'1'},cache:'no-store'};
@@ -142,17 +144,26 @@ function paint() {
   saveStatus();
   paintTranslationDraft();
 }
+let autoSaveEnabled=false;
 function saveStatus() {
-  const el=$('saveState'), a=active;
-  el.className='';
+  const el=$('saveState'), btn=$('savePage'), a=active;
+  btn.hidden=!a?.revision||a.stale||(pane!=='code'&&!a.dirty&&!a.saving);
+  btn.disabled=btn.hidden||!a.dirty||!!a.saving||!!a.conflict;
+  el.className='';el.title='';
   if(!a?.revision){el.textContent='';return}
-  el.style.cursor=a.err?'pointer':'default';
-  if(a.err){el.textContent='保存失败 · 点击重试';el.className='error';el.title=a.err;return}
+  if(a.err){
+    el.textContent=a.conflict?'版本冲突 · 未保存':'保存失败 · 请重试';
+    el.className='error';el.title=a.err;return;
+  }
   el.title=zhView?'本页翻译耗时 '+duration(a.seconds||0):'本页识别耗时 '+duration(a.seconds||0);
   if(a.stale){el.textContent='旧译文 · 只读';return}
-  if(a.dirty||a.saving)el.textContent='正在保存…';
-  else if(pane==='code'||a.revision>1)el.innerHTML=icon('check')+'已保存到本机';
-  else el.innerHTML=icon('check')+(zhView?'翻译完成':'识别完成')+' · '+duration(a.seconds||0);
+  if(a.saving){el.textContent='正在保存…';return}
+  if(a.dirty){
+    el.className='pending';el.textContent=autoSaveEnabled?'待自动保存':'未保存';return;
+  }
+  const label=a.revision>1?(zhView?'翻译用时 ':'识别用时 '):(zhView?'翻译完成 · ':'识别完成 · ');
+  const status=pane==='code'?'已保存':label+duration(a.seconds||0);
+  if(el.textContent!==status)el.innerHTML=icon('check')+status;
 }
 function stats() {
   if(!active?.revision)return;
@@ -184,25 +195,47 @@ function editMode(edit) {
   const position=()=>{to.scrollTop=fraction*Math.max(0,to.scrollHeight-to.clientHeight)};
   pane=edit?'code':'preview';paint();
   if(edit){stats();editor.focus({preventScroll:true});position()}
-  else {ui(flush)();position();render().then(position)}
+  else {if(autoSaveEnabled)ui(savePageNow)();position();render().then(position)}
 }
 $('preview').onclick=()=>editMode(false);$('code').onclick=()=>editMode(true);
-editor.oninput=()=>{
-  active.dirty=true;active.err=null;stats();saveStatus();
-  clearTimeout(active.timer);active.timer=setTimeout(ui(flush),550);
-};
-$('saveState').onclick=ui(flush);
-async function flush() {
+function setEditorText(md){
+  editor.value=md;
+  active.savedText=editor.value;
+}
+function scheduleSave(){
   const a=active;
-  if(!a?.revision)return;
+  if(!a)return;
+  clearTimeout(a.timer);
+  if(autoSaveEnabled&&a.dirty&&!a.err&&!a.conflict&&!$('unsavedChanges').open){
+    a.timer=setTimeout(()=>{if(a===active&&autoSaveEnabled&&!a.err)ui(savePageNow)()},550);
+  }
+}
+function setAutoSave(enabled){
+  if(autoSaveEnabled===enabled)return;
+  autoSaveEnabled=enabled;
+  scheduleSave();
+  if(active&&!showingTranslationDraft())saveStatus();
+}
+editor.oninput=()=>{
+  active.dirty=editor.value!==active.savedText;
+  if(!active.dirty)active.conflict=false;
+  if(!active.conflict)active.err=null;
+  stats();saveStatus();scheduleSave();
+};
+async function savePageNow() {
+  const a=active;
+  if(!a?.revision||a.stale||showingTranslationDraft())return;
   clearTimeout(a.timer);
   if(a.saving)return a.saving;
   if(!a.dirty)return;
+  if(a.conflict)throw Error(a.err);
+  a.err=null;
   a.saving=(async()=>{
     try {
       while(a.dirty){
         const value=editor.value;
         const response=await api(a.url,'PUT',{md:value,revision:a.revision});
+        a.savedText=value;
         a.revision=response.revision;a.err=null;a.dirty=editor.value!==value;
         a.conflict=false;
         // Keep/update the server's fresh review state atomically with the
@@ -213,15 +246,54 @@ async function flush() {
           a.joined_into=response.joined_into??null;
           a.empty=!!response.empty;
         }
-        if(active===a)paint();
+        if(active!==a)break;
+        // In manual mode a click commits only the text visible at that instant.
+        if(!autoSaveEnabled)break;
       }
-    }catch(e){a.err=e.message;throw e}
-    finally{a.saving=null;saveStatus()}
+    }catch(e){if(a.dirty)a.err=e.message;throw e}
+    finally{a.saving=null;if(active===a)paint()}
   })();
+  saveStatus();
   return a.saving;
 }
-window.addEventListener('beforeunload',e=>{if(active?.dirty){e.preventDefault();e.returnValue=''}});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)ui(flush)()});
+$('savePage').onclick=ui(savePageNow);
+$('saveAndContinue').onclick=()=>$('unsavedChanges').close('save');
+$('discardEdits').onclick=()=>$('unsavedChanges').close('discard');
+// Actions that replace the editor or use its persisted revision pass through here.
+async function flush(){
+  const a=active;
+  if(!a?.revision)return;
+  if(a.saving)await a.saving;
+  if(active!==a)throw editCancelled;
+  if(!a.dirty)return;
+  if(!autoSaveEnabled||a.conflict){
+    const dlg=$('unsavedChanges');
+    if(dlg.open)throw editCancelled;
+    $('unsavedMessage').textContent='第 '+page+' 页的'+(zhView?'中文译文':'识别结果')+'有未保存的修改。放弃后将恢复到已保存的内容。';
+    $('saveAndContinue').disabled=!!a.conflict;
+    dlg.returnValue='';dlg.showModal();
+    await new Promise(resolve=>dlg.addEventListener('close',resolve,{once:true}));
+    if(active!==a)throw editCancelled;
+    if(!['save','discard'].includes(dlg.returnValue)){
+      scheduleSave();throw editCancelled;
+    }
+    if(dlg.returnValue==='discard'){
+      clearTimeout(a.timer);
+      editor.value=a.savedText;
+      a.dirty=false;a.err=null;a.conflict=false;
+      paint();stats();
+      if(pane==='preview')await render();
+      if(active!==a||a.dirty)throw editCancelled;
+      return;
+    }
+  }
+  if(a.dirty)await savePageNow();
+  if(active!==a||a.dirty)throw editCancelled;
+}
+window.addEventListener('beforeunload',e=>{if(active?.dirty||active?.saving){e.preventDefault();e.returnValue=''}});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden&&autoSaveEnabled&&!$('unsavedChanges').open)ui(savePageNow)();
+});
 async function loadText() {
   const a=active;
   if(!a||a.loading||a.revision)return;
@@ -229,7 +301,7 @@ async function loadText() {
   try{
     const r=await api(a.url);
     if(a!==active||!r.revision)return;
-    Object.assign(a,r);editor.value=r.md;editor.setSelectionRange(0,0);editor.scrollTop=0;delete a.md;
+    Object.assign(a,r);setEditorText(r.md);editor.setSelectionRange(0,0);editor.scrollTop=0;delete a.md;
     paint();await render();
   }finally{a.loading=false}
 }
@@ -259,7 +331,7 @@ async function syncSource(){
   const r=await api(a.url);
   if(active!==a||a.dirty||a.saving||r.revision<=a.revision)return false;
   const {selectionStart,selectionEnd,scrollTop}=editor;
-  Object.assign(a,r);delete a.md;editor.value=r.md;
+  Object.assign(a,r);delete a.md;setEditorText(r.md);
   editor.setSelectionRange(selectionStart,selectionEnd);editor.scrollTop=scrollTop;
   paint();await render();
   if(active===a)toast('原文已同步其他窗口的修改');
@@ -272,7 +344,7 @@ $('reloadSource').onclick=ui(async()=>{
   const r=await api(a.url);
   if(a!==active||!r.revision||a.saving)return;
   clearTimeout(a.timer);Object.assign(a,r,{dirty:false,conflict:false,err:null});delete a.md;
-  editor.value=r.md;paint();await render();
+  setEditorText(r.md);paint();await render();
 });
 async function update(first=false) {
   const ticket=++seq;
@@ -517,7 +589,15 @@ document.addEventListener('click',e=>{if(!e.target.closest('.wrap'))toggleMenu(f
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape')toggleMenu(false);
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'&&active?.revision){
-    e.preventDefault();ui(async()=>{await flush();toast('本页已保存到本机')})();
+    e.preventDefault();
+    if(document.querySelector('dialog[open]')||active.stale||showingTranslationDraft())return;
+    ui(async()=>{
+      const a=active, value=editor.value;
+      if(a.saving)await a.saving;
+      if(active!==a||editor.value!==value)return;
+      await savePageNow();
+      if(a===active&&!a.dirty)toast('本页已保存到本机');
+    })();
   }
 });
 function download(blob,name){
@@ -677,11 +757,11 @@ function openHistory(){
   $('list').scrollTop=0;
   $('list').querySelector('.present')?.scrollIntoView({block:'nearest'});
 }
-async function changeHistory(fn,reset=false){
+async function changeHistory(fn,reset=false,removesCurrent=false){
   if(mutating)return;
   mutating=true;
   try{
-    await flush();
+    if(autoSaveEnabled||removesCurrent)await flush();
     const res=await fn();
     if(reset)selected.clear();
     if(res?.id)opened.add(res.id);
@@ -731,7 +811,10 @@ $('saveGroup').onclick=async()=>{
     $('groupEditor').close();$('search').value='';actionGroup=null;
     showHistory();document.getElementById('folder-'+g.id)?.scrollIntoView({block:'nearest'});
     toast(mode==='rename'?'分组已重命名':ids.length?'已将 '+ids.length+' 份文件移至「'+g.name+'」':'已创建「'+g.name+'」');
-  }catch(e){$('groupDesc').className='error';$('groupDesc').textContent=e.message}
+  }catch(e){
+    if(e===editCancelled)return;
+    $('groupDesc').className='error';$('groupDesc').textContent=e.message;
+  }
   finally{$('saveGroup').disabled=false}
 };
 $('newGroup').onclick=()=>openEditor('new');
@@ -759,7 +842,7 @@ async function deleteRecords(ids,batch){
   if(!await ask('删除选中的 '+ids.length+' 份记录？',message,'删除 '+ids.length+' 份',true,names,full))return;
   const together=full.length>0&&$('dissolveGroups').checked;
   const dissolve=together?Object.fromEntries(full.map(g=>[g.id,g.revision])):{};
-  const result=await changeHistory(()=>api('/api/docs/batch-delete','POST',{ids,dissolve}),batch);
+  const result=await changeHistory(()=>api('/api/docs/batch-delete','POST',{ids,dissolve}),batch,removing.has(id));
   if(!result)return;
   for(const gid of Object.keys(dissolve)){
     opened.delete(gid);
@@ -948,7 +1031,8 @@ async function goNumber(isFile,n){
   if(!Number.isInteger(dst)||dst<1||dst>last){
     input.value=pos;toast('请输入 1 到 '+last+' 之间的整数');return;
   }
-  input.value=dst;
+  // Keep the page/file number aligned with the visible document while confirming edits.
+  input.value=pos;
   if(pos===dst)return;
   try{
     await select(isFile?group[dst-1].id:d.id,isFile?1:dst,true);

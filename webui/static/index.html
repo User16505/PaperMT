@@ -5,24 +5,24 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>PaperMT · 论文翻译工作台</title>
-  <script src="/static/color-mode.js?v=1.0.0-Beta"></script>
+  <script src="/static/color-mode.js?v=1.0.0-Beta.2"></script>
   <link rel="icon" href="/static/mark.svg">
-  <link rel="stylesheet" href="/static/paper.css?v=1.0.0-Beta">
-  <link rel="stylesheet" href="/static/app.css?v=1.0.0-Beta">
-  <link rel="stylesheet" href="/static/translation.css?v=1.0.0-Beta">
-  <link rel="stylesheet" href="/static/theme.css?v=1.0.0-Beta">
-  <link rel="stylesheet" href="/static/papermt.css?v=1.0.0-Beta">
-  <link rel="stylesheet" href="/static/stats.css?v=1.0.0-Beta">
+  <link rel="stylesheet" href="/static/paper.css?v=1.0.0-Beta.2">
+  <link rel="stylesheet" href="/static/app.css?v=1.0.0-Beta.2">
+  <link rel="stylesheet" href="/static/translation.css?v=1.0.0-Beta.2">
+  <link rel="stylesheet" href="/static/theme.css?v=1.0.0-Beta.2">
+  <link rel="stylesheet" href="/static/papermt.css?v=1.0.0-Beta.2">
+  <link rel="stylesheet" href="/static/stats.css?v=1.0.0-Beta.2">
   <script defer src="/static/vendor/markdown-it.min.js"></script>
   <script defer src="/static/vendor/purify.min.js"></script>
-  <script defer src="/static/render.js?v=1.0.0-Beta"></script>
-  <script defer src="/static/archive.js?v=1.0.0-Beta"></script>
+  <script defer src="/static/render.js?v=1.0.0-Beta.2"></script>
+  <script defer src="/static/archive.js?v=1.0.0-Beta.2"></script>
   <script defer src="/static/vendor/tex-svg.js"></script>
-  <script defer src="/static/progress.js?v=1.0.0-Beta"></script>
-  <script defer src="/static/translation.js?v=1.0.0-Beta"></script>
-  <script defer src="/static/stats.js?v=1.0.0-Beta"></script>
-  <script defer src="/static/papermt.js?v=1.0.0-Beta"></script>
-  <script defer src="/static/app.js?v=1.0.0-Beta"></script>
+  <script defer src="/static/progress.js?v=1.0.0-Beta.2"></script>
+  <script defer src="/static/translation.js?v=1.0.0-Beta.2"></script>
+  <script defer src="/static/stats.js?v=1.0.0-Beta.2"></script>
+  <script defer src="/static/papermt.js?v=1.0.0-Beta.2"></script>
+  <script defer src="/static/app.js?v=1.0.0-Beta.2"></script>
 </head>
 <body>
 <header class="top">
@@ -142,7 +142,11 @@
         <article id="paper" class="paper" hidden></article>
         <textarea id="editor" aria-label="Markdown 编辑器" placeholder="在这里编辑本页 Markdown…" spellcheck="false" hidden></textarea>
       </div>
-      <div class="foot"><span id="stats"></span><div class="grow"></div><span id="saveState"></span></div>
+      <div class="foot">
+        <span id="stats"></span><div class="grow"></div>
+        <span id="saveState" role="status" aria-live="polite"></span>
+        <button class="primary" id="savePage" type="button" title="保存本页修改（Ctrl+S）" aria-keyshortcuts="Control+S Meta+S" hidden disabled><span data-icon="save"></span>保存</button>
+      </div>
     </section>
   </div>
   <div id="compactNav" class="foot" hidden></div>
@@ -216,6 +220,9 @@
       <button data-color="dark"><span class="swatch"></span>深色</button>
       <button data-color="eye"><span class="swatch"></span>护眼</button>
     </div>
+    <h3>Markdown 编辑</h3>
+    <label class="checkLine"><input type="checkbox" id="autoSave" checked>自动保存修改</label>
+    <p>停止输入约半秒后保存本页原文或译文。关闭后，可点击右下角的“保存”或按 Ctrl+S。</p>
     <h3>论文翻译</h3>
     <label class="checkLine"><input type="checkbox" id="skipReferences" checked>不翻译参考文献（建议）</label>
     <p>遇到 References、Bibliography 或“参考文献”等标题后，保留文献原文和引用信息。该选项用于之后的翻译。</p>
@@ -252,7 +259,7 @@
       <p>通用出版元数据（Manuscript received、资助、通讯邮箱、DOI）和 ORCID 始终保留，不需要重复填写。这里的标签不会覆盖其他学科，也不支持正则表达式。</p>
     </div>
     <div id="termsPanel" hidden>
-      <p>每行填写「原文触发词 | 译文中的残留或字面译法 | 正确写法」。仅当原文出现触发词时，按当前学科规则做字面补全；不支持正则表达式。</p>
+      <p>每行填写「原文触发词 | 译文中的残留或字面译法 | 正确写法」。仅当原文出现触发词时，按当前学科规则做字面补全（独立于“译后纠错”开关生效）；不支持正则表达式。</p>
       <textarea id="termText" aria-label="学科术语补全规则" spellcheck="false" maxlength="12000" placeholder="例如：&#10;droop | droop | 下垂"></textarea>
       <p>适合修复模型偶尔保留英文词或把标题译得过于字面的情况。公式、数字、Markdown 标记仍由通用校验保护。</p>
     </div>
@@ -267,7 +274,7 @@
   <section id="service" hidden>
   <dl><dt>安装版本</dt><dd id="editionName"></dd><dt>版面分析</dt><dd id="layoutDevice"></dd><dt>识别模型</dt><dd>PaddleOCR-VL 1.8</dd><dt>识别引擎</dt><dd id="ocrDevice"></dd><dt>翻译引擎</dt><dd id="translationDevice"></dd><dt>运行参数</dt><dd>4 并发 · 65,536 上下文</dd><dt>模型状态</dt><dd id="modelState"></dd></dl>
   <dl><dt>本地翻译</dt><dd id="translatorInfo">Hy-MT3</dd><dt>翻译设置</dt><dd>8K 上下文 · 可编辑系统提示词</dd></dl>
-  <p>登录 Windows 后，工作台和翻译服务会在后台启动，无需保留终端。OCR 在首次识别时加载。空闲 10 分钟后，翻译模型休眠，OCR 模型卸载。关闭网页后任务仍可继续。</p>
+  <p>从开始菜单启动 PaperMT 后，工作台和翻译服务会在后台运行，无需保留终端。OCR 在首次识别时加载。空闲 10 分钟后，翻译模型休眠，OCR 模型卸载。关闭网页后任务仍可继续。</p>
   <button class="outline danger" id="quit"><span data-icon="power"></span>退出本地服务</button>
   </section>
   </div>
@@ -281,6 +288,15 @@
   </div>
   <nav id="reportTabs" aria-label="统计视图"></nav>
   <div id="reportBody"></div>
+</dialog>
+<dialog id="unsavedChanges" aria-labelledby="unsavedTitle" aria-describedby="unsavedMessage">
+  <h2 id="unsavedTitle">保存本页修改？</h2>
+  <p id="unsavedMessage"></p>
+  <div class="actions">
+    <button class="outline danger" id="discardEdits">放弃修改</button>
+    <button class="outline close" autofocus>取消</button>
+    <button class="primary" id="saveAndContinue">保存并继续</button>
+  </div>
 </dialog>
 <dialog id="confirm" aria-labelledby="confirmTitle">
   <h2 id="confirmTitle"></h2><p></p>
