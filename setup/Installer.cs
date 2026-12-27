@@ -115,7 +115,9 @@ class Installer : Form {
             Location=new Point(28,y), Size=new Size(534,40) };
         Controls.Add(l); return l;
     }
-    Installer() {
+    readonly string engineRoot;
+    internal Installer(string engineRoot=null) {
+        this.engineRoot=engineRoot;
         Text="安装 PaperMT "+Edition; Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Font=new Font("Microsoft YaHei UI",9.5f); BackColor=Color.White;
         StartPosition=FormStartPosition.CenterScreen; FormBorderStyle=FormBorderStyle.FixedSingle;
@@ -154,19 +156,28 @@ class Installer : Form {
         stop.Click+=(a,b)=>requestStop();Controls.Add(stop);
         start.Click+=(a,b)=>begin();
         FormClosing+=(a,b)=>{ if(active){b.Cancel=true;requestStop();}};
+        if(engineRoot!=null) {
+            Text="配置 PaperMT "+Edition+" 引擎和模型";
+            location.Text=engineRoot;
+            location.ReadOnly=true;
+            choose.Visible=false;
+            shortcut.Checked=false;
+            start.Text="下载并配置";
+        }
     }
 
-    static void unpack(string root, Action check=null) {
+    internal static void unpack(string root, Action check=null, bool preserveEngines=false) {
         root=Path.GetFullPath(root).TrimEnd('\\');
         Directory.CreateDirectory(root);
         string marker=Path.Combine(root,".papermt-edition");
         if(Directory.EnumerateFileSystemEntries(root).Any() && (!File.Exists(marker) || File.ReadAllText(marker)!=Edition))
             throw new Exception("此文件夹已有其他文件，请选择空目录。不会覆盖其他版本或旧工作台。");
-        if(check==null && File.Exists(Path.Combine(root,@"setup\ready.txt")))
+        if(check==null && (File.Exists(Path.Combine(root,@"setup\ready.txt")) ||
+                           File.Exists(Path.Combine(root,@"setup\app-ready.txt"))))
             throw new Exception("解包测试请使用空文件夹。");
         File.WriteAllText(marker,Edition,Utf8);
         string ready=Path.Combine(root,@"setup\ready.txt");
-        if(check!=null && File.Exists(ready))File.Delete(ready);
+        if(!preserveEngines && check!=null && File.Exists(ready))File.Delete(ready);
         using(Stream raw=Assembly.GetExecutingAssembly().GetManifestResourceStream("app.zip"))
         using(ZipArchive z=new ZipArchive(raw,ZipArchiveMode.Read)){
             foreach(var f in z.Entries){
@@ -220,9 +231,15 @@ class Installer : Form {
     }
     void install(string root,Action<int,string> report) {
         if(root.Length>105)throw new Exception("请使用较短的安装路径，以免超过 Windows 路径限制。");
-        PaperMT.CheckStopped();
+        PaperMT.CheckStopped(root);
         checkStop();
-        report(1,"正在释放 "+Edition+" 版工作台");unpack(root,checkStop);
+        if(engineRoot==null){
+            report(1,"正在释放 "+Edition+" 版工作台");unpack(root,checkStop);
+        }else if(!String.Equals(root,engineRoot,StringComparison.OrdinalIgnoreCase) ||
+                 !String.Equals(root,PaperMT.InstalledPath(),StringComparison.OrdinalIgnoreCase) ||
+                 File.ReadAllText(Path.Combine(root,@"setup\app-ready.txt")).Trim()!=Edition){
+            throw new InvalidDataException("工作台安装位置或版本不匹配。");
+        }
         report(3,"下载独立的 Python 3.13 环境");
         progressLine(root,@"tools\uv.exe","python install 3.13.9 --no-bin --no-config",report);
         report(10,"建立专用运行环境");
@@ -263,12 +280,12 @@ class Installer : Form {
         }
     }
 
-    static int unattended() {
+    internal static int unattended(string engineRoot=null) {
         string root=DefaultPath;
         string phase="检查安装位置";
         try{
             root=PaperMT.InstalledPath() ?? root;
-            using(var ui=new Installer()){
+            using(var ui=new Installer(engineRoot)){
                 ui.provider="auto";
                 ui.installEdition(root,(n,msg)=>{phase=msg;});
             }

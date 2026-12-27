@@ -8,6 +8,7 @@ import json
 import urllib.request
 import subprocess
 import argparse
+import sys
 
 ROOT=Path(__file__).resolve().parents[1]
 SETUP=ROOT/"setup"
@@ -26,7 +27,28 @@ def hash_file(path):
         return hashlib.file_digest(f,"sha256").hexdigest()
 
 
-def build(workbench_only=False):
+def workbench_runtime(temp, uv):
+    """Use a clean, redistributable runtime. Never package the developer's venv."""
+    if sys.version_info[:2] != (3, 13):
+        raise RuntimeError("Build the WinGet package using CPython 3.13 x64")
+    archive=OUT/"python-3.13.9-embed-amd64.zip"
+    if not archive.exists():
+        urllib.request.urlretrieve("https://www.python.org/ftp/python/3.13.9/"+archive.name,archive)
+    if hash_file(archive)!="91d828c2da3a029b41699e918674a0cb379c02cf20dab9c501306885f837402a":
+        raise RuntimeError("CPython checksum mismatch")
+    runtime=temp/"runtime"
+    with zipfile.ZipFile(archive) as z:
+        z.extractall(runtime)
+    (runtime/"python313._pth").write_text("python313.zip\n.\npackages\n",encoding="ascii")
+    tool=temp/"uv.exe"
+    tool.write_bytes(uv)
+    subprocess.run([str(tool),"pip","install","--no-config","--only-binary=:all:",
+                    "--link-mode","copy","--python",sys.executable,"--target",str(runtime/"packages"),
+                    "-r",str(SETUP/"workbench.lock")],check=True)
+    return runtime
+
+
+def build(workbench_only=False, winget=False):
     OUT.mkdir(exist_ok=True)
     csc=Path(os.environ["WINDIR"])/"Microsoft.NET/Framework64/v4.0.30319/csc.exe"
     if not csc.exists():
@@ -50,14 +72,20 @@ def build(workbench_only=False):
         temp=Path(tmp)
         bootstrap=temp/"PaperMT.cmd"
         bootstrap.write_bytes(launcher)
-        fix=temp/"FixLauncher.cs"
-        fix.write_text((SETUP/"FixLauncher.cs").read_text("utf8"),encoding="utf-8-sig")
-        patch=OUT/"PaperMT-Startup-Fix.exe"
-        subprocess.run([str(csc),"/nologo","/optimize+","/platform:x64","/target:winexe",
-                        "/r:Microsoft.CSharp.dll","/win32icon:"+str(web/"static/mark.ico"),
-                        "/resource:"+str(bootstrap)+",PaperMT.cmd","/out:"+str(patch),str(fix)],check=True)
+        if winget:
+            runtime=workbench_runtime(temp,uv)
+            license_zip=temp/"license.zip"
+            with zipfile.ZipFile(license_zip,"w") as z:
+                z.write(ROOT/"LICENSE","LICENSE")
+        else:
+            fix=temp/"FixLauncher.cs"
+            fix.write_text((SETUP/"FixLauncher.cs").read_text("utf8"),encoding="utf-8-sig")
+            patch=OUT/"PaperMT-Startup-Fix.exe"
+            subprocess.run([str(csc),"/nologo","/optimize+","/platform:x64","/target:winexe",
+                            "/r:Microsoft.CSharp.dll","/win32icon:"+str(web/"static/mark.ico"),
+                            "/resource:"+str(bootstrap)+",PaperMT.cmd","/out:"+str(patch),str(fix)],check=True)
         for name,(desc,space) in FLAVORS.items():
-            if workbench_only and name != "Workbench":
+            if (workbench_only and name != "Workbench") or (winget and name == "Workbench"):
                 continue
             prog=temp/"Installer.cs"
             prog.write_text(template.replace("@NAME@",name).replace("@DESC@",desc).replace("@SPACE@",space),encoding="utf-8-sig")
@@ -69,7 +97,9 @@ def build(workbench_only=False):
                                encoding="utf-8-sig")
             shared=["/nologo","/optimize+","/platform:x64","/target:winexe",
                     "/r:Microsoft.CSharp.dll","/win32icon:"+str(web/"static/mark.ico")]
-            subprocess.run([str(csc),*shared,"/main:PaperMT","/out:"+str(app),str(manager)],check=True)
+            wizard=[] if not winget else ["/define:WINGET","/r:System.IO.Compression.dll",
+                                            "/resource:"+str(license_zip)+",app.zip",str(prog)]
+            subprocess.run([str(csc),*shared,"/main:PaperMT","/out:"+str(app),str(manager),*wizard],check=True)
             payload=temp/"app.zip"
             lock=SETUP/{"CUDA":"cuda.lock","Workbench":"workbench.lock"}.get(name,"cpu.lock")
             with zipfile.ZipFile(payload,"w",zipfile.ZIP_DEFLATED,compresslevel=6) as z:
@@ -85,16 +115,31 @@ def build(workbench_only=False):
                 z.write(app,"PaperMT.exe")
                 z.writestr("webui/edition.txt",name+"\n")
                 z.writestr("tools/uv.exe",uv)
-            exe=OUT/f"PaperMT-{name}-Windows-x64.exe"
-            subprocess.run([str(csc),*shared,"/main:Installer","/r:System.IO.Compression.dll",
-                            "/resource:"+str(payload)+",app.zip","/out:"+str(exe),str(prog),str(manager)],check=True)
+                if winget:
+                    for f in sorted(runtime.rglob("*")):
+                        rel=f.relative_to(runtime)
+                        if (f.is_file() and "__pycache__" not in rel.parts and f.name!=".lock"
+                                and rel.parts[:2]!=("packages","bin")):
+                            z.write(f,"setup/runtime/"+rel.as_posix())
+            main="WinGet" if winget else "Installer"
+            sources=[str(prog),str(manager)]
+            if winget:
+                bootstrapper=temp/"WinGet.cs"
+                bootstrapper.write_text((SETUP/"WinGet.cs").read_text("utf8").replace("@NAME@",name),
+                                        encoding="utf-8-sig")
+                sources.append(str(bootstrapper))
+            exe=OUT/f"PaperMT-{name}-{'WinGet' if winget else 'Windows'}-x64.exe"
+            subprocess.run([str(csc),*shared,"/main:"+main,"/r:System.IO.Compression.dll",
+                            "/resource:"+str(payload)+",app.zip","/out:"+str(exe),*sources],check=True)
             output.append(hash_file(exe)+"  "+exe.name)
             print(output[-1],flush=True)
-    checksum="SHA256SUMS-Workbench.txt" if workbench_only else "SHA256SUMS.txt"
+    checksum="SHA256SUMS-WinGet.txt" if winget else ("SHA256SUMS-Workbench.txt" if workbench_only else "SHA256SUMS.txt")
     (OUT/checksum).write_text("\n".join(output)+"\n",encoding="ascii",newline="\n")
 
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
-    parser.add_argument("--workbench-only",action="store_true")
-    build(parser.parse_args().workbench_only)
+    kind=parser.add_mutually_exclusive_group()
+    kind.add_argument("--workbench-only",action="store_true")
+    kind.add_argument("--winget",action="store_true",help="Offline app with first-run engine provisioning")
+    build(**vars(parser.parse_args()))

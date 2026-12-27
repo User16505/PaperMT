@@ -23,7 +23,7 @@ def generate(assets, destination, edition):
     package = f"User16505.PaperMT.{edition}"
     folder = destination / "manifests" / "u" / "User16505" / "PaperMT" / edition / VERSION
     folder.mkdir(parents=True, exist_ok=True)
-    filename = f"PaperMT-{edition}-Windows-x64.exe"
+    filename = f"PaperMT-{edition}-WinGet-x64.exe"
     with (assets / filename).open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest().upper()
     product = f"PaperMT.{edition}"
@@ -72,7 +72,8 @@ LicenseUrl: {REPO}/blob/{TAG}/LICENSE
 ShortDescription: Offline OCR and English-to-Chinese translation of research papers on Windows.
 Description: >-
   {EDITIONS[edition][0]}
-  Installation downloads several GB of models and dependencies.
+  The installer includes the workbench and its runtime.
+  First launch offers a separate download of several GB of engines and models.
   OCR, translation and export run locally after setup.
 Tags:
 - ocr
@@ -89,7 +90,7 @@ License: Apache-2.0
 ShortDescription: 本地离线论文识别与英译中工作台。
 Description: >-
   {EDITIONS[edition][1]}
-  首次安装需联网下载数 GB 模型与运行库，安装完成后可离线识别、翻译和导出。
+  安装包自带工作台和文档运行环境。首次启动时可联网下载数 GB 引擎及模型，配置后可离线识别、翻译和导出。
 """)
     print(package, digest[:12])
 

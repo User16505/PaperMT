@@ -27,7 +27,6 @@ def smoke():
         # Isolate all shortcuts, cache, registry identity and model paths from real installs.
         for name in ("Programs","DesktopDirectory"):
             manager=manager.replace("Environment.GetFolderPath(Environment.SpecialFolder."+name+")",'@"'+str(tmp)+'"')
-        manager=manager.replace("8918","0")
         script=script.replace('Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PaperMT",Edition)','@"'+str(root)+'"')
         assert str(root) in script and 'SpecialFolder.Programs' not in manager
         # Replace only the download/quantization commands with a completion marker fixture.
@@ -78,6 +77,12 @@ def smoke():
             paper.parent.mkdir()
             paper.write_bytes(b"keep")
             (root/'my-notes.txt').write_bytes(b"keep")
+            import msvcrt
+            with (paper.parent/'workbench.lock').open('a+b') as lock:
+                msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
+                run(setup_exe,'--silent',expected=1618)
+                run(app,'--uninstall','--silent',expected=1618)
+                assert installed()==info and paper.read_bytes()==b"keep"
             run(setup_exe,"--silent-with-progress")
             assert installed()==info and paper.read_bytes()==b"keep"
             marker=root/".papermt-edition"

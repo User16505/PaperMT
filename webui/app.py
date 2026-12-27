@@ -943,7 +943,8 @@ def quit_server():
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 if __name__ == "__main__":
-    app.state.start_translator = PORT == 8918 and lib.DATA == (ROOT / "data").resolve()
+    app.state.start_translator = (PORT == 8918 and lib.DATA == (ROOT / "data").resolve()
+                                  and Path(sys.executable).parent != ROOT.parent / "setup" / "runtime")
     server = uvicorn.Server(uvicorn.Config(app,host=HOST,port=PORT,access_log=False,
                                           proxy_headers=False, log_level="info"))
     server.run()

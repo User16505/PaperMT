@@ -11,7 +11,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from edition import NAME
 PY = HERE.parent / ".venv" / "Scripts" / "python.exe"
-if not PY.is_file():
+if not PY.is_file() or Path(sys.executable).parent == HERE.parent / "setup" / "runtime":
     PY = Path(sys.executable).with_name("python.exe")
 PORT = 8918
 URL = f"http://127.0.0.1:{PORT}/"

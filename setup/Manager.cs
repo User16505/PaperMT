@@ -3,7 +3,6 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Net.Sockets;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -35,10 +34,18 @@ internal static class PaperMT {
         return guard;
     }
 
-    internal static void CheckStopped(){
-        using(var client=new TcpClient()) {
-            try { client.Connect("127.0.0.1",8918); } catch(SocketException) {}
-            if(client.Connected)throw new Busy("请先在设置中退出 PaperMT 本地服务，再安装或卸载。");
+    internal static void CheckStopped(string root){
+        // app.py locks the first byte for the lifetime of this library, on any port.
+        // A listener on 8918 may belong to an entirely different installation.
+        string path=Path.Combine(root,@"webui\data\workbench.lock");
+        if(!File.Exists(path))return;
+        try {
+            using(var file=new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite)){
+                file.Lock(0,1);
+                file.Unlock(0,1);
+            }
+        }catch(IOException){
+            throw new Busy("请先在设置中退出此目录的 PaperMT 本地服务，再安装或卸载。");
         }
     }
 
@@ -52,10 +59,12 @@ internal static class PaperMT {
         }
     }
 
-    internal static void Register(string root){
-        if (File.ReadAllText(Path.Combine(root, @"setup\ready.txt")).Trim()!=Edition)
+    internal static void Register(string root, bool coreOnly=false){
+        string marker=coreOnly ? @"setup\app-ready.txt" : @"setup\ready.txt";
+        if (File.ReadAllText(Path.Combine(root,marker)).Trim()!=Edition)
             throw new InvalidDataException("安装校验未完成。");
         string exe=Path.Combine(root,"PaperMT.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(Shortcut));
         dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
         dynamic sc=shell.CreateShortcut(Shortcut);
         sc.TargetPath=exe;
@@ -96,7 +105,7 @@ internal static class PaperMT {
         if(IsLink(Path.Combine(Root,"webui")) || !File.Exists(Path.Combine(Root,@"webui\edition.txt")) ||
            File.ReadAllText(Path.Combine(Root,@"webui\edition.txt")).Trim()!=Edition)
             throw new InvalidOperationException("安装版本标识不匹配，已停止卸载。");
-        CheckStopped();
+        CheckStopped(Root);
         // Do not recurse over the application root. Keep webui/data, custom files and external engines.
         foreach(string folder in new[]{".venv","python","llama.cpp","models",".download","tools","setup"}){
             if(Edition.Equals("Workbench") && (folder=="llama.cpp" || folder=="models"))continue;
@@ -108,6 +117,7 @@ internal static class PaperMT {
             string assets=Path.Combine(web,"static");
             if(Directory.Exists(assets))Directory.Delete(assets,!IsLink(assets));
             foreach(string name in EmbeddedFiles)File.Delete(Path.Combine(web,name));
+            File.Delete(Path.Combine(web,"edition.txt"));
             if(!Directory.EnumerateFileSystemEntries(web).Any())Directory.Delete(web);
         }
         foreach(string name in new[]{"PaperMT.cmd","LICENSE","NOTICE","THIRD_PARTY.md","README.md","install.log"})
@@ -129,8 +139,28 @@ internal static class PaperMT {
     static int Main(string[] args){
         bool silent=Array.IndexOf(args,"--silent")>=0;
         try{
+#if WINGET
+            if(args.Length==2 && args[0]=="--install-engines" && args[1]=="--silent")
+                return Installer.unattended(Root);
+#endif
             if(args.Length==0){
-                var start=new ProcessStartInfo(Path.Combine(Root,@".venv\Scripts\python.exe"),
+                string python=Path.Combine(Root,@".venv\Scripts\python.exe");
+#if WINGET
+                string ready=Path.Combine(Root,@"setup\ready.txt");
+                if(!File.Exists(ready) || File.ReadAllText(ready).Trim()!=Edition || !File.Exists(python)){
+                    var choice=MessageBox.Show("工作台已安装。要为 "+Edition+" 版下载识别和翻译引擎及模型吗？\n\n"+
+                        "是：打开下载向导（需要联网，数 GB）。\n否：直接打开工作台，可查看和编辑文档。下次启动可继续配置。",
+                        Title,MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question);
+                    if(choice==DialogResult.Cancel)return 0;
+                    if(choice==DialogResult.Yes){
+                        Application.EnableVisualStyles();
+                        Application.Run(new Installer(Root));
+                        return 0;
+                    }
+                    python=Path.Combine(Root,@"setup\runtime\python.exe");
+                }
+#endif
+                var start=new ProcessStartInfo(python,
                     "-I -B -X utf8 webui\\launch.py");
                 start.WorkingDirectory=Root;
                 start.CreateNoWindow=true;

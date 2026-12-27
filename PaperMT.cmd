@@ -6,6 +6,10 @@ set "PAPERMT_LLAMA_DIR="
 set "PADDLE_WORKBENCH_DATA="
 set "PADDLEX_DOC_POSTPROCESS_MODELS="
 if not exist "setup\ready.txt" (
+  if exist "setup\app-ready.txt" (
+    start "" "%~dp0PaperMT.exe"
+    exit /b 0
+  )
   echo 安装尚未完成，请重新运行本版本的安装程序。
   pause
   exit /b 1

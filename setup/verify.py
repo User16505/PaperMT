@@ -34,12 +34,12 @@ def paths():
             raise RuntimeError("安装目录缺少后处理模型 bundle.json")
 
 
-def runtime():
+def runtime(*, core_only=False):
     with step("工作台与文档组件"):
         import edition
         edition.setup_gpu()
         import app, uvicorn, mistune, docx, pypdfium2
-    if edition.NAME == "Workbench":
+    if core_only or edition.NAME == "Workbench":
         print(edition.info(), flush=True)
         return
     with step("PaddlePaddle"):
@@ -62,13 +62,13 @@ def runtime():
 
 if __name__ == "__main__":
     mode = sys.argv[1:] or ["--all"]
-    if mode not in (["--all"], ["--runtime"], ["--paths"]):
-        raise SystemExit("verify.py [--runtime | --paths | --all]")
+    if mode not in (["--all"], ["--runtime"], ["--paths"], ["--workbench"]):
+        raise SystemExit("verify.py [--runtime | --paths | --workbench | --all]")
     os.environ.update(PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK="True", HF_HUB_OFFLINE="1")
     with tempfile.TemporaryDirectory() as tmp:
         os.environ["PADDLE_WORKBENCH_DATA"] = tmp
         import edition
-        if edition.NAME != "Workbench" and mode != ["--runtime"]:
+        if edition.NAME != "Workbench" and mode in (["--paths"], ["--all"]):
             paths()
         if mode != ["--paths"]:
-            runtime()
+            runtime(core_only=mode == ["--workbench"])
