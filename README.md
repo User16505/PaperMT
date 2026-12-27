@@ -72,7 +72,15 @@ $process.ExitCode
 
 返回 0 表示成功，1618 表示有实例或安装任务占用。可在 Windows 的“已安装的应用”中卸载，卸载时保留 `webui/data` 中的论文和设置。
 
-### WinGet 安装包（收录申请中）
+### WinGet
+
+在 Windows 终端执行下面的命令即可安装推荐的 Hybrid 版。
+
+```powershell
+winget install --id User16505.PaperMT.Hybrid --exact --source winget
+```
+
+用 Vulkan 或 CUDA 版时，将命令中的 `Hybrid` 换成 `Vulkan` 或 `CUDA`。只需安装一个版本。可用 `winget search PaperMT --source winget` 查看已收录版本。纯 CPU 版也可从 [GitHub 发布页](https://github.com/User16505/PaperMT/releases/tag/v1.0.0-Beta.2) 直接下载。
 
 发布页另有四个文件名以 `-WinGet-x64.exe` 结尾的安装包。它们自带工作台、Python 和文档组件，安装时无需联网或可用的显卡。安装后从开始菜单打开对应版本，选择“是”进入引擎和模型下载向导，选择“否”可以先离线查看、编辑已有文档。识别和翻译需要先完成引擎配置，联网、磁盘空间和显卡要求与上表相同。
 
